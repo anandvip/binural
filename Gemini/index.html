@@ -1,1 +1,3074 @@
-PLACEHOLDER - full 112KB content from local attachment to be written; tool size limit applies
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Binaural Studio — Frequency Generator &amp; Library</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & BASE RESET (Zero external dependencies, offline-first)
+       ========================================================================== */
+    :root {
+      --bg-base: #09090b;
+      --bg-elevated: #111115;
+      --bg-card: #141418;
+      --bg-card-hover: #1a1a20;
+      --bg-input: #0e0e12;
+      --border-subtle: #24242a;
+      --border-strong: #34343e;
+      --text-primary: #f5f5f7;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+      --pill-active-bg: #eee8dc;
+      --pill-active-text: #09090b;
+      --accent-warm: #eee8dc;
+      --accent-teal: #5eead4;
+      --accent-violet: #c4b5fd;
+      --accent-rose: #fb7185;
+      --accent-amber: #fcd34d;
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+      --radius-pill: 9999px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.45);
+      --transition-fast: 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.5;
+      color-scheme: dark;
+    }
+
+    body {
+      min-height: 100vh;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      overflow-x: hidden;
+      padding-bottom: 88px;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: none;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--accent-warm);
+      outline-offset: 2px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* ==========================================================================
+       LAYOUT CONTAINER
+       ========================================================================== */
+    .app-shell {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 16px 14px 40px;
+    }
+
+    @media (min-width: 640px) {
+      .app-shell {
+        padding: 24px 24px 48px;
+      }
+    }
+
+    /* ==========================================================================
+       STICKY MINI-PLAYER (Appears when scrolling past the Studio)
+       ========================================================================== */
+    .mini-player {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 60;
+      background: rgba(14, 14, 18, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-subtle);
+      transform: translateY(-110%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+    }
+
+    .mini-player.visible {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .mini-player-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    @media (min-width: 640px) {
+      .mini-player-inner {
+        padding: 10px 24px;
+      }
+    }
+
+    .mini-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .mini-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+      transition: background var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .mini-dot.playing {
+      background: var(--accent-teal);
+      box-shadow: 0 0 10px rgba(94, 234, 212, 0.75);
+      animation: pulseDot 1.8s infinite ease-in-out;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    .mini-text {
+      min-width: 0;
+    }
+
+    .mini-title {
+      font-size: 0.875rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-meta {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .mini-step-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      transition: background var(--transition-fast), border-color var(--transition-fast);
+    }
+
+    .mini-step-btn:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+
+    .mini-top-btn {
+      padding: 6px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 0.75rem;
+      font-weight: 500;
+      display: none;
+    }
+
+    @media (min-width: 520px) {
+      .mini-top-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+    }
+
+    .mini-top-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    /* ==========================================================================
+       HEADER BAR
+       ========================================================================== */
+    .top-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
+    }
+
+    .headphone-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 0.72rem;
+      line-height: 1;
+    }
+
+    .headphone-badge svg {
+      flex-shrink: 0;
+      color: var(--accent-warm);
+    }
+
+    @media (max-width: 440px) {
+      .headphone-badge span {
+        display: none;
+      }
+      .headphone-badge::after {
+        content: "Headphones";
+      }
+    }
+
+    /* ==========================================================================
+       GENERATOR STUDIO CARD
+       ========================================================================== */
+    .studio-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: var(--shadow-soft);
+      margin-bottom: 28px;
+    }
+
+    @media (min-width: 640px) {
+      .studio-card {
+        padding: 22px 24px;
+      }
+    }
+
+    .studio-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .studio-preset-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .studio-preset-name {
+      font-size: 1.05rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .band-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      background: rgba(238, 232, 220, 0.1);
+      color: var(--accent-warm);
+      border: 1px solid rgba(238, 232, 220, 0.22);
+    }
+
+    .band-badge[data-band="Delta"]  { color: #93c5fd; background: rgba(147, 197, 253, 0.1); border-color: rgba(147, 197, 253, 0.24); }
+    .band-badge[data-band="Theta"]  { color: #5eead4; background: rgba(94, 234, 212, 0.1); border-color: rgba(94, 234, 212, 0.24); }
+    .band-badge[data-band="Alpha"]  { color: #a7f3d0; background: rgba(167, 243, 208, 0.1); border-color: rgba(167, 243, 208, 0.24); }
+    .band-badge[data-band="Beta"]   { color: #fcd34d; background: rgba(252, 211, 77, 0.1); border-color: rgba(252, 211, 77, 0.24); }
+    .band-badge[data-band="Gamma"]  { color: #c4b5fd; background: rgba(196, 181, 253, 0.1); border-color: rgba(196, 181, 253, 0.24); }
+
+    .btn-save-preset {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--pill-active-bg);
+      color: var(--pill-active-text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      transition: transform var(--transition-fast), opacity var(--transition-fast);
+    }
+
+    .btn-save-preset:hover {
+      opacity: 0.92;
+    }
+
+    .btn-save-preset:active {
+      transform: scale(0.97);
+    }
+
+    /* Visualizer Panel */
+    .visualizer-wrap {
+      position: relative;
+      width: 100%;
+      height: 118px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+
+    @media (min-width: 640px) {
+      .visualizer-wrap {
+        height: 132px;
+      }
+    }
+
+    #waveCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .viz-readouts {
+      position: absolute;
+      inset: auto 0 0 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: linear-gradient(to top, rgba(9, 9, 11, 0.9), rgba(9, 9, 11, 0));
+      pointer-events: none;
+      font-size: 0.72rem;
+    }
+
+    .viz-channel {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-secondary);
+    }
+
+    .viz-swatch {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .viz-swatch.left { background: var(--accent-teal); }
+    .viz-swatch.beat { background: var(--accent-warm); }
+    .viz-swatch.right { background: var(--accent-violet); }
+
+    .viz-status-pill {
+      position: absolute;
+      top: 9px;
+      right: 10px;
+      font-size: 0.68rem;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      background: rgba(9, 9, 11, 0.78);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .viz-status-pill.active {
+      color: var(--accent-teal);
+      border-color: rgba(94, 234, 212, 0.3);
+    }
+
+    /* Primary Beat Stepper + Play Deck */
+    .primary-deck {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    @media (min-width: 760px) {
+      .primary-deck {
+        grid-template-columns: auto 1fr;
+        align-items: center;
+        gap: 24px;
+      }
+    }
+
+    .play-cluster {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    /* Crisp White Circular Play/Pause Button */
+    .btn-play-main {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: #ffffff;
+      color: #09090b;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 6px 24px rgba(255, 255, 255, 0.16);
+      transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .btn-play-main:hover {
+      transform: scale(1.04);
+      box-shadow: 0 8px 28px rgba(255, 255, 255, 0.24);
+    }
+
+    .btn-play-main:active {
+      transform: scale(0.96);
+    }
+
+    .btn-play-main.playing::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 2px solid rgba(238, 232, 220, 0.45);
+      animation: playRing 2s infinite cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    @keyframes playRing {
+      0% { transform: scale(0.96); opacity: 0.75; }
+      100% { transform: scale(1.24); opacity: 0; }
+    }
+
+    .beat-control-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .beat-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .control-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .step-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-base);
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .step-pill {
+      padding: 4px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: background var(--transition-fast), color var(--transition-fast);
+    }
+
+    .step-pill:hover {
+      color: var(--text-primary);
+    }
+
+    .step-pill.active {
+      background: var(--pill-active-bg);
+      color: var(--pill-active-text);
+    }
+
+    .stepper-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .btn-stepper {
+      width: 48px;
+      height: 48px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-size: 1.4rem;
+      font-weight: 400;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background var(--transition-fast), transform var(--transition-fast), border-color var(--transition-fast);
+      user-select: none;
+    }
+
+    .btn-stepper:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--accent-warm);
+    }
+
+    .btn-stepper:active {
+      transform: scale(0.94);
+    }
+
+    .btn-stepper.sm {
+      width: 34px;
+      height: 34px;
+      font-size: 1.05rem;
+    }
+
+    .beat-readout {
+      text-align: center;
+      flex: 1;
+    }
+
+    .beat-hz-value {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      color: var(--text-primary);
+    }
+
+    @media (min-width: 640px) {
+      .beat-hz-value {
+        font-size: 2.35rem;
+      }
+    }
+
+    .beat-hz-unit {
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-left: 4px;
+    }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background: #23232b;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-warm);
+      border: 2px solid #09090b;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      transition: transform 120ms ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-warm);
+      border: 2px solid #09090b;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      transition: transform 120ms ease;
+    }
+
+    .slider-scale {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    /* Secondary Controls Grid */
+    .secondary-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 640px) {
+      .secondary-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .sub-control {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sub-control-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sub-value {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .inline-flex-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-toggle-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+    }
+
+    .icon-toggle-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .icon-toggle-btn.muted {
+      color: var(--accent-rose);
+      border-color: rgba(251, 113, 133, 0.35);
+      background: rgba(251, 113, 133, 0.08);
+    }
+
+    .segmented-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .seg-pill {
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      font-size: 0.74rem;
+      font-weight: 500;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      transition: all var(--transition-fast);
+    }
+
+    .seg-pill:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .seg-pill.active {
+      background: var(--pill-active-bg);
+      color: var(--pill-active-text);
+      border-color: var(--pill-active-bg);
+      font-weight: 600;
+    }
+
+    .noise-mix-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: opacity var(--transition-fast);
+    }
+
+    .noise-mix-row.disabled {
+      opacity: 0.38;
+      pointer-events: none;
+    }
+
+    .timer-countdown {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--accent-teal);
+    }
+
+    .timer-countdown.idle {
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       LIBRARY SECTION & CATEGORY FILTER PILLS
+       ========================================================================== */
+    .library-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .library-title {
+      font-size: 1.25rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    .library-count {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .filter-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 0 14px;
+      margin-bottom: 12px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .filter-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-pill {
+      padding: 8px 15px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 0.82rem;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: all var(--transition-fast);
+    }
+
+    .filter-pill:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .filter-pill.active {
+      background: var(--pill-active-bg);
+      color: var(--pill-active-text);
+      border-color: var(--pill-active-bg);
+      font-weight: 600;
+    }
+
+    .filter-pill .pill-count {
+      margin-left: 5px;
+      opacity: 0.65;
+      font-size: 0.74rem;
+    }
+
+    /* Category Section */
+    .category-section {
+      margin-bottom: 28px;
+    }
+
+    .category-heading {
+      font-size: 1.02rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .category-heading span.cat-sub {
+      font-size: 0.74rem;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    /* Responsive 2-col (mobile) -> 3-col (tablet) -> 4-col (desktop) */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (min-width: 720px) {
+      .preset-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .preset-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+    }
+
+    /* Preset Card */
+    .preset-card {
+      position: relative;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .preset-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .preset-card.is-active {
+      border-color: rgba(238, 232, 220, 0.55);
+      box-shadow: 0 0 0 1px rgba(238, 232, 220, 0.18), 0 10px 28px rgba(0, 0, 0, 0.5);
+      background: #18181e;
+    }
+
+    .card-emblem-box {
+      position: relative;
+      height: 76px;
+      border-radius: 12px;
+      background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.045), rgba(9, 9, 11, 0.35));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .custom-tag {
+      position: absolute;
+      top: 7px;
+      left: 7px;
+      font-size: 0.62rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      background: rgba(238, 232, 220, 0.14);
+      color: var(--accent-warm);
+      border: 1px solid rgba(238, 232, 220, 0.25);
+    }
+
+    .card-body {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+
+    .card-title {
+      font-size: 0.94rem;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .card-freq {
+      font-size: 0.72rem;
+      color: var(--accent-warm);
+      opacity: 0.9;
+    }
+
+    .card-desc {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      line-height: 1.38;
+      margin-top: 2px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 4px;
+    }
+
+    .card-left-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .card-icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border-subtle);
+      background: rgba(9, 9, 11, 0.45);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all var(--transition-fast);
+    }
+
+    .card-icon-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .card-icon-btn.favorited {
+      color: var(--accent-rose);
+      border-color: rgba(251, 113, 133, 0.35);
+      background: rgba(251, 113, 133, 0.1);
+    }
+
+    .card-icon-btn.delete-btn:hover {
+      color: var(--accent-rose);
+      border-color: rgba(251, 113, 133, 0.4);
+    }
+
+    .card-play-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #ffffff;
+      color: #09090b;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      transition: transform var(--transition-fast), background var(--transition-fast);
+    }
+
+    .card-play-btn:hover {
+      transform: scale(1.06);
+    }
+
+    .card-play-btn:active {
+      transform: scale(0.94);
+    }
+
+    .card-play-btn.sm {
+      width: 36px;
+      height: 36px;
+    }
+
+    /* Empty State */
+    .empty-state {
+      background: var(--bg-card);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--text-secondary);
+    }
+
+    .empty-state p {
+      font-size: 0.9rem;
+      margin-bottom: 14px;
+    }
+
+    /* ==========================================================================
+       FOOTER & BACKUP CONTROLS
+       ========================================================================== */
+    .app-footer {
+      margin-top: 36px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .footer-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 0.76rem;
+      font-weight: 500;
+      transition: all var(--transition-fast);
+    }
+
+    .btn-ghost:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+      background: var(--bg-card-hover);
+    }
+
+    /* ==========================================================================
+       MODAL DIALOGS (Save Preset & Delete Confirmation)
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      transform: translateY(10px) scale(0.98);
+      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .modal-backdrop.open .modal-panel {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .modal-title {
+      font-size: 1.05rem;
+      font-weight: 650;
+    }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-close:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .snapshot-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      margin-bottom: 16px;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+
+    .snapshot-chip {
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--accent-warm);
+    }
+
+    .form-field {
+      margin-bottom: 14px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .form-input,
+    .form-select,
+    .form-textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: 0.9rem;
+      transition: border-color var(--transition-fast);
+    }
+
+    .form-input:focus,
+    .form-select:focus,
+    .form-textarea:focus {
+      border-color: var(--accent-warm);
+      outline: none;
+    }
+
+    .form-textarea {
+      resize: vertical;
+      min-height: 64px;
+    }
+
+    .form-error {
+      font-size: 0.75rem;
+      color: var(--accent-rose);
+      margin-top: 5px;
+      min-height: 18px;
+    }
+
+    .modal-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .btn-primary {
+      padding: 9px 18px;
+      border-radius: var(--radius-pill);
+      background: var(--pill-active-bg);
+      color: var(--pill-active-text);
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.92;
+    }
+
+    .btn-danger {
+      padding: 9px 18px;
+      border-radius: var(--radius-pill);
+      background: rgba(251, 113, 133, 0.16);
+      border: 1px solid rgba(251, 113, 133, 0.45);
+      color: #fda4af;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .btn-danger:hover {
+      background: rgba(251, 113, 133, 0.25);
+    }
+
+    /* ==========================================================================
+       TOAST NOTIFICATION
+       ========================================================================== */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      z-index: 120;
+      transform: translateX(-50%) translateY(20px);
+      background: #1c1c23;
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-pill);
+      padding: 10px 18px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+      max-width: calc(100vw - 32px);
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ======================================================================
+       STICKY MINI-PLAYER (Appears when scrolling down the library)
+       ====================================================================== -->
+  <div id="miniPlayer" class="mini-player" aria-hidden="true">
+    <div class="mini-player-inner">
+      <div class="mini-info">
+        <span id="miniDot" class="mini-dot"></span>
+        <div class="mini-text">
+          <div id="miniTitle" class="mini-title">Deep Meditation</div>
+          <div id="miniMeta" class="mini-meta mono">4.0 Hz · Theta · 200 Hz</div>
+        </div>
+      </div>
+      <div class="mini-actions">
+        <button type="button" id="miniStepDown" class="mini-step-btn" aria-label="Decrease beat frequency">−</button>
+        <button type="button" id="miniStepUp" class="mini-step-btn" aria-label="Increase beat frequency">+</button>
+        <button type="button" id="miniTopBtn" class="mini-top-btn" aria-label="Back to generator">Studio ↑</button>
+        <button type="button" id="miniPlayBtn" class="card-play-btn sm" aria-label="Play or pause"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MAIN APPLICATION CONTAINER
+       ====================================================================== -->
+  <div class="app-shell">
+
+    <!-- Header -->
+    <header class="top-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M2 12C4.5 6 7.5 6 10 12C12.5 18 15.5 18 18 12C19.5 8.5 21 8.5 22 12" stroke="#5eead4" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M2 12C5 16.5 8 16.5 11 12C14 7.5 17 7.5 20 12C21 13.5 21.5 13 22 12" stroke="#eee8dc" stroke-width="1.5" stroke-linecap="round" opacity="0.8"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Binaural Studio</div>
+          <div class="brand-sub">Offline Stereo Frequency Lab</div>
+        </div>
+      </div>
+
+      <div class="headphone-badge" title="Stereo headphones are required to perceive binaural beats">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
+          <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"></path>
+          <path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
+        </svg>
+        <span>Use stereo headphones for binaural effect</span>
+      </div>
+    </header>
+
+    <!-- ====================================================================
+         PART 1: INTERACTIVE GENERATOR STUDIO
+         ==================================================================== -->
+    <section id="studioSection" class="studio-card" aria-label="Binaural Frequency Generator">
+      <div class="studio-header">
+        <div class="studio-preset-meta">
+          <h1 id="activePresetName" class="studio-preset-name">Deep Meditation</h1>
+          <span id="bandBadge" class="band-badge" data-band="Theta">Theta · 4–8 Hz</span>
+        </div>
+        <button type="button" id="openSaveModalBtn" class="btn-save-preset">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+            <polyline points="7 3 7 8 15 8"></polyline>
+          </svg>
+          Save Preset
+        </button>
+      </div>
+
+      <!-- Dual-Wave Interference Visualizer -->
+      <div class="visualizer-wrap">
+        <canvas id="waveCanvas" aria-label="Live binaural dual-wave interference visualizer"></canvas>
+        <div id="vizStatusPill" class="viz-status-pill mono">PAUSED</div>
+        <div class="viz-readouts mono">
+          <span class="viz-channel"><span class="viz-swatch left"></span>L <strong id="vizLeftHz">200.0</strong> Hz</span>
+          <span class="viz-channel"><span class="viz-swatch beat"></span>Δ <strong id="vizBeatHz">4.0</strong> Hz</span>
+          <span class="viz-channel"><span class="viz-swatch right"></span>R <strong id="vizRightHz">204.0</strong> Hz</span>
+        </div>
+      </div>
+
+      <!-- Primary Controls: Play Button & Binaural Beat Stepper -->
+      <div class="primary-deck">
+        <div class="play-cluster">
+          <button type="button" id="mainPlayBtn" class="btn-play-main" aria-label="Play binaural beat">
+            <!-- Icon injected by JS -->
+          </button>
+        </div>
+
+        <div class="beat-control-box">
+          <div class="beat-top-row">
+            <span class="control-label">Binaural Beat Frequency</span>
+            <div class="step-pills" role="group" aria-label="Frequency step size">
+              <button type="button" class="step-pill" data-step="0.1">0.1 Hz</button>
+              <button type="button" class="step-pill active" data-step="0.5">0.5 Hz</button>
+              <button type="button" class="step-pill" data-step="1">1 Hz</button>
+              <button type="button" class="step-pill" data-step="5">5 Hz</button>
+            </div>
+          </div>
+
+          <div class="stepper-row">
+            <button type="button" id="beatDownBtn" class="btn-stepper" aria-label="Decrease beat frequency">−</button>
+            <div class="beat-readout">
+              <span id="beatHzDisplay" class="beat-hz-value mono">4.0</span><span class="beat-hz-unit mono">Hz</span>
+            </div>
+            <button type="button" id="beatUpBtn" class="btn-stepper" aria-label="Increase beat frequency">+</button>
+          </div>
+
+          <input type="range" id="beatSlider" min="0.5" max="50" step="0.1" value="4.0" aria-label="Binaural beat frequency slider" />
+          <div class="slider-scale mono">
+            <span>0.5 Delta</span>
+            <span>4 Theta</span>
+            <span>8 Alpha</span>
+            <span>13 Beta</span>
+            <span>30+ Gamma</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Secondary Controls: Carrier, Volume, Ambient Noise, Session Timer -->
+      <div class="secondary-grid">
+        <!-- Carrier Frequency -->
+        <div class="sub-control">
+          <div class="sub-control-head">
+            <span class="control-label">Base Carrier Pitch</span>
+            <span id="carrierHzDisplay" class="sub-value mono">200 Hz</span>
+          </div>
+          <div class="inline-flex-row">
+            <button type="button" id="carrierDownBtn" class="btn-stepper sm" aria-label="Decrease carrier pitch">−</button>
+            <input type="range" id="carrierSlider" min="100" max="500" step="1" value="200" aria-label="Carrier frequency slider" />
+            <button type="button" id="carrierUpBtn" class="btn-stepper sm" aria-label="Increase carrier pitch">+</button>
+          </div>
+        </div>
+
+        <!-- Master Volume -->
+        <div class="sub-control">
+          <div class="sub-control-head">
+            <span class="control-label">Master Volume</span>
+            <span id="volumeDisplay" class="sub-value mono">55%</span>
+          </div>
+          <div class="inline-flex-row">
+            <button type="button" id="muteBtn" class="icon-toggle-btn" aria-label="Mute or unmute audio"></button>
+            <input type="range" id="volumeSlider" min="0" max="100" step="1" value="55" aria-label="Master volume slider" />
+          </div>
+        </div>
+
+        <!-- Ambient Noise Layer -->
+        <div class="sub-control">
+          <div class="sub-control-head">
+            <span class="control-label">Ambient Noise Layer</span>
+            <span id="noiseMixDisplay" class="sub-value mono">Off</span>
+          </div>
+          <div class="segmented-row" role="group" aria-label="Ambient noise type">
+            <button type="button" class="seg-pill active" data-noise="off">Off</button>
+            <button type="button" class="seg-pill" data-noise="pink">Pink Noise</button>
+            <button type="button" class="seg-pill" data-noise="brown">Brown Noise</button>
+          </div>
+          <div id="noiseMixRow" class="noise-mix-row disabled">
+            <span class="control-label" style="font-size:0.66rem;">Mix</span>
+            <input type="range" id="noiseSlider" min="0" max="100" step="1" value="25" aria-label="Ambient noise mix slider" />
+          </div>
+        </div>
+
+        <!-- Session Timer -->
+        <div class="sub-control">
+          <div class="sub-control-head">
+            <span class="control-label">Session Timer</span>
+            <span id="timerDisplay" class="timer-countdown idle mono">∞ Continuous</span>
+          </div>
+          <div class="segmented-row" role="group" aria-label="Session timer duration">
+            <button type="button" class="seg-pill active" data-timer="0">∞</button>
+            <button type="button" class="seg-pill" data-timer="10">10m</button>
+            <button type="button" class="seg-pill" data-timer="15">15m</button>
+            <button type="button" class="seg-pill" data-timer="30">30m</button>
+            <button type="button" class="seg-pill" data-timer="60">60m</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         PART 2: CATEGORIZED FREQUENCY LIBRARY
+         ==================================================================== -->
+    <main aria-label="Frequency Library">
+      <div class="library-header">
+        <h2 class="library-title">Frequency Library</h2>
+        <span id="libraryCount" class="library-count mono">18 presets</span>
+      </div>
+
+      <!-- Horizontal Scrollable Category Filter Pills -->
+      <nav id="filterBar" class="filter-bar" aria-label="Filter library by category"></nav>
+
+      <!-- Rendered Category Sections & Cards -->
+      <div id="libraryContainer"></div>
+    </main>
+
+    <!-- Footer with Offline Backup (Export / Import JSON) -->
+    <footer class="app-footer">
+      <div>All audio is synthesized locally via Web Audio API · Saved presets stay in your browser.</div>
+      <div class="footer-actions">
+        <button type="button" id="exportJsonBtn" class="btn-ghost">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          Export JSON
+        </button>
+        <button type="button" id="importJsonBtn" class="btn-ghost">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          Import JSON
+        </button>
+        <input type="file" id="importFileInput" accept="application/json,.json" class="sr-only" />
+      </div>
+    </footer>
+  </div>
+
+  <!-- ======================================================================
+       SAVE CUSTOM PRESET MODAL
+       ====================================================================== -->
+  <div id="saveModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="saveModalTitle">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h3 id="saveModalTitle" class="modal-title">Save Custom Frequency</h3>
+        <button type="button" id="closeSaveModalBtn" class="modal-close" aria-label="Close modal">✕</button>
+      </div>
+
+      <div id="saveSnapshotBar" class="snapshot-bar mono"></div>
+
+      <form id="savePresetForm" novalidate>
+        <div class="form-field">
+          <label for="presetNameInput" class="form-label">Preset Name *</label>
+          <input type="text" id="presetNameInput" class="form-input" placeholder="e.g., Morning 4Hz Stillness" maxlength="48" required />
+          <div id="presetNameError" class="form-error"></div>
+        </div>
+
+        <div class="form-field">
+          <label for="presetCategorySelect" class="form-label">Category</label>
+          <select id="presetCategorySelect" class="form-select">
+            <option value="Meditation">Meditation</option>
+            <option value="Focus">Focus</option>
+            <option value="Narrow Focus">Narrow Focus</option>
+            <option value="Relax">Relax</option>
+            <option value="Sleep">Sleep</option>
+            <option value="Energize">Energize</option>
+            <option value="Reduce Overthinking">Reduce Overthinking</option>
+            <option value="Detachment">Detachment</option>
+            <option value="Custom">Custom</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="presetNoteInput" class="form-label">Short Note / Purpose (optional)</label>
+          <textarea id="presetNoteInput" class="form-textarea" placeholder="When or how you like to use this tone..." maxlength="140"></textarea>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="cancelSaveBtn" class="btn-ghost">Cancel</button>
+          <button type="submit" class="btn-primary">Save to Library</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       DELETE CONFIRMATION MODAL (No browser confirm())
+       ====================================================================== -->
+  <div id="deleteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h3 id="deleteModalTitle" class="modal-title">Delete Custom Preset?</h3>
+        <button type="button" id="closeDeleteModalBtn" class="modal-close" aria-label="Close modal">✕</button>
+      </div>
+      <p id="deleteModalDesc" style="font-size:0.88rem; color:var(--text-secondary); line-height:1.5;"></p>
+      <div class="modal-actions">
+        <button type="button" id="cancelDeleteBtn" class="btn-ghost">Cancel</button>
+        <button type="button" id="confirmDeleteBtn" class="btn-danger">Delete Preset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Message -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ======================================================================
+         1. CONSTANTS, CATEGORIES & CURATED PRESETS
+         ====================================================================== */
+      const STORAGE_CUSTOM_KEY = 'binaural_studio_custom_presets_v1';
+      const STORAGE_FAVS_KEY = 'binaural_studio_favorites_v1';
+
+      const CATEGORIES = [
+        'Meditation',
+        'Focus',
+        'Narrow Focus',
+        'Relax',
+        'Sleep',
+        'Energize',
+        'Reduce Overthinking',
+        'Detachment',
+        'Custom'
+      ];
+
+      const FILTER_PILLS = [
+        'All',
+        'My Saved',
+        'Favorites',
+        'Meditation',
+        'Focus',
+        'Narrow Focus',
+        'Relax',
+        'Sleep',
+        'Energize',
+        'Reduce Overthinking',
+        'Detachment'
+      ];
+
+      const CURATED_PRESETS = [
+        // Meditation
+        { id: 'cur-med-deep', name: 'Deep Meditation', category: 'Meditation', beatHz: 4.0, carrierHz: 200, desc: 'Enhanced mindfulness and deep meditative stillness.', emblem: 'lotus' },
+        { id: 'cur-med-theta', name: 'Grounding Theta', category: 'Meditation', beatHz: 6.0, carrierHz: 180, desc: 'Warm inner anchoring for breathwork and reflection.', emblem: 'rings' },
+        { id: 'cur-med-schumann', name: 'Schumann Clearing', category: 'Meditation', beatHz: 7.83, carrierHz: 210, desc: 'Earth-resonant boundary tone for mental clarity.', emblem: 'orbit' },
+
+        // Focus
+        { id: 'cur-foc-boost', name: 'Mental Boost', category: 'Focus', beatHz: 20.0, carrierHz: 220, desc: 'Raise mental sharpness for meetings and deep work.', emblem: 'crown' },
+        { id: 'cur-foc-flow', name: 'Flow State', category: 'Focus', beatHz: 12.0, carrierHz: 200, desc: 'Calm, absorbed concentration without tension.', emblem: 'wave' },
+        { id: 'cur-foc-create', name: 'Creativity', category: 'Focus', beatHz: 7.0, carrierHz: 190, desc: 'Open associative thinking for brainstorming.', emblem: 'spark' },
+
+        // Narrow Focus
+        { id: 'cur-nf-laser', name: 'Laser Lock', category: 'Narrow Focus', beatHz: 15.0, carrierHz: 240, desc: 'SMR beta rhythm for steady, locked-in attention.', emblem: 'target' },
+        { id: 'cur-nf-gamma', name: 'Gamma Peak', category: 'Narrow Focus', beatHz: 40.0, carrierHz: 250, desc: 'High-frequency clarity for complex problem solving.', emblem: 'prism' },
+
+        // Relax
+        { id: 'cur-rel-deep', name: 'Deep Relaxation', category: 'Relax', beatHz: 9.0, carrierHz: 180, desc: 'Melt stress toward inner calm and ease.', emblem: 'cloudwave' },
+        { id: 'cur-rel-unwind', name: 'Calm Unwind', category: 'Relax', beatHz: 10.0, carrierHz: 174, desc: 'Gentle alpha waves for evening decompression.', emblem: 'horizon' },
+
+        // Sleep
+        { id: 'cur-slp-deep', name: 'Deep Sleep', category: 'Sleep', beatHz: 2.0, carrierHz: 140, desc: 'Slow delta pulse for restorative rest.', emblem: 'moon' },
+        { id: 'cur-slp-drift', name: 'Pre-Sleep Drift', category: 'Sleep', beatHz: 3.0, carrierHz: 150, desc: 'Prepare a restless mind for effortless sleep.', emblem: 'crescent' },
+
+        // Energize
+        { id: 'cur-eng-alert', name: 'Sharp Alertness', category: 'Energize', beatHz: 24.0, carrierHz: 240, desc: 'Brisk beta tempo to shake off afternoon fog.', emblem: 'sunburst' },
+        { id: 'cur-eng-gamma', name: 'Pure Gamma', category: 'Energize', beatHz: 40.0, carrierHz: 260, desc: 'Crisp high-energy tone for peak mental drive.', emblem: 'spiral' },
+
+        // Reduce Overthinking
+        { id: 'cur-ro-quiet', name: 'Quiet Mind', category: 'Reduce Overthinking', beatHz: 4.5, carrierHz: 170, desc: 'Slow racing thoughts into spacious stillness.', emblem: 'ripple' },
+        { id: 'cur-ro-reset', name: 'Soft Reset', category: 'Reduce Overthinking', beatHz: 8.0, carrierHz: 185, desc: 'Alpha-theta bridge to release mental loops.', emblem: 'balance' },
+
+        // Detachment
+        { id: 'cur-det-letgo', name: 'Letting Go', category: 'Detachment', beatHz: 5.0, carrierHz: 165, desc: 'Make room to release tension and heavy thoughts.', emblem: 'star' },
+        { id: 'cur-det-witness', name: 'Witness State', category: 'Detachment', beatHz: 4.0, carrierHz: 160, desc: 'Grounded neutral awareness without reactivity.', emblem: 'eye' }
+      ];
+
+      /* ======================================================================
+         2. APPLICATION STATE
+         ====================================================================== */
+      const state = {
+        isPlaying: false,
+        beatHz: 4.0,
+        carrierHz: 200,
+        stepSize: 0.5,
+        volume: 55,        // 0 - 100
+        isMuted: false,
+        noiseType: 'off',  // 'off' | 'pink' | 'brown'
+        noiseMix: 25,      // 0 - 100
+        timerMinutes: 0,   // 0 = continuous
+        timerRemainingSec: 0,
+        activePresetId: 'cur-med-deep',
+        activePresetName: 'Deep Meditation',
+        activeFilter: 'All',
+        customPresets: [],
+        favorites: new Set(),
+        pendingDeleteId: null
+      };
+
+      let timerIntervalId = null;
+      let toastTimeoutId = null;
+
+      /* ======================================================================
+         3. BRAINWAVE BAND CLASSIFIER & FORMATTERS
+         ====================================================================== */
+      function getBrainwaveBand(hz) {
+        if (hz < 4.0)  return { name: 'Delta', range: '0.5–4 Hz' };
+        if (hz < 8.0)  return { name: 'Theta', range: '4–8 Hz' };
+        if (hz < 13.0) return { name: 'Alpha', range: '8–13 Hz' };
+        if (hz < 30.0) return { name: 'Beta',  range: '13–30 Hz' };
+        return { name: 'Gamma', range: '30–50+ Hz' };
+      }
+
+      function formatHz(val) {
+        // Show 2 decimals for values like 7.83, otherwise 1 decimal
+        const rounded = Math.round(val * 100) / 100;
+        if (Math.abs(rounded * 10 - Math.round(rounded * 10)) > 0.001) {
+          return rounded.toFixed(2);
+        }
+        return rounded.toFixed(1);
+      }
+
+      function clamp(val, min, max) {
+        return Math.min(max, Math.max(min, val));
+      }
+
+      function formatTime(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = Math.floor(s / 60);
+        const rem = s % 60;
+        return String(m).padStart(2, '0') + ':' + String(rem).padStart(2, '0');
+      }
+
+      /* ======================================================================
+         4. INLINE SVG ICONS & MINIMALIST GEOMETRIC EMBLEMS
+         ====================================================================== */
+      const ICONS = {
+        play: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px;"><polygon points="6,4 20,12 6,20"></polygon></svg>`,
+        pause: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.2"></rect><rect x="13.5" y="4" width="4.5" height="16" rx="1.2"></rect></svg>`,
+        playSm: `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px;"><polygon points="6,4 20,12 6,20"></polygon></svg>`,
+        pauseSm: `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.2"></rect><rect x="13.5" y="4" width="4.5" height="16" rx="1.2"></rect></svg>`,
+        heartOutline: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>`,
+        heartFilled: `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>`,
+        trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>`,
+        volOn: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`,
+        volOff: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`
+      };
+
+      function getEmblemSVG(type, category) {
+        const key = type || ({
+          'Meditation': 'lotus',
+          'Focus': 'crown',
+          'Narrow Focus': 'target',
+          'Relax': 'cloudwave',
+          'Sleep': 'moon',
+          'Energize': 'sunburst',
+          'Reduce Overthinking': 'ripple',
+          'Detachment': 'star',
+          'Custom': 'custom'
+        }[category] || 'custom');
+
+        const svgs = {
+          lotus: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <path d="M24 10C28 17 28 26 24 34C20 26 20 17 24 10Z" fill="#5eead4" fill-opacity="0.22" stroke="#5eead4" stroke-width="1.5"/>
+            <path d="M24 34C16 31 11 24 11 17C17 19 21 25 24 34Z" fill="#eee8dc" fill-opacity="0.16" stroke="#eee8dc" stroke-width="1.4"/>
+            <path d="M24 34C32 31 37 24 37 17C31 19 27 25 24 34Z" fill="#eee8dc" fill-opacity="0.16" stroke="#eee8dc" stroke-width="1.4"/>
+            <path d="M12 36H36" stroke="#71717a" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>`,
+          rings: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="16" stroke="#5eead4" stroke-opacity="0.35" stroke-width="1.4"/>
+            <circle cx="24" cy="24" r="10.5" stroke="#eee8dc" stroke-opacity="0.65" stroke-width="1.5"/>
+            <circle cx="24" cy="24" r="4.5" fill="#5eead4" fill-opacity="0.75"/>
+          </svg>`,
+          orbit: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <ellipse cx="24" cy="24" rx="18" ry="8" transform="rotate(-22 24 24)" stroke="#5eead4" stroke-width="1.4" stroke-opacity="0.7"/>
+            <ellipse cx="24" cy="24" rx="18" ry="8" transform="rotate(22 24 24)" stroke="#eee8dc" stroke-width="1.4" stroke-opacity="0.5"/>
+            <circle cx="24" cy="24" r="4.5" fill="#eee8dc"/>
+            <circle cx="38" cy="18" r="2.5" fill="#5eead4"/>
+          </svg>`,
+          crown: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="27" r="7" fill="#fcd34d" fill-opacity="0.2" stroke="#eee8dc" stroke-width="1.5"/>
+            <path d="M24 10V16M15 13L18.5 18M33 13L29.5 18M10 21L15 23M38 21L33 23" stroke="#fcd34d" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M15 38C17.5 34.5 30.5 34.5 33 38" stroke="#a1a1aa" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>`,
+          wave: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <path d="M6 24C11 12 16 12 21 24C26 36 31 36 36 24C38.5 18 40.5 18 42 24" stroke="#5eead4" stroke-width="2" stroke-linecap="round"/>
+            <path d="M6 24C11 32 16 32 21 24C26 16 31 16 36 24" stroke="#eee8dc" stroke-width="1.4" stroke-opacity="0.6" stroke-linecap="round"/>
+          </svg>`,
+          spark: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <path d="M24 8L27.5 20.5L40 24L27.5 27.5L24 40L20.5 27.5L8 24L20.5 20.5L24 8Z" fill="#5eead4" fill-opacity="0.18" stroke="#5eead4" stroke-width="1.5" stroke-linejoin="round"/>
+            <circle cx="24" cy="24" r="3" fill="#eee8dc"/>
+          </svg>`,
+          target: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="15" stroke="#fcd34d" stroke-opacity="0.4" stroke-width="1.4"/>
+            <circle cx="24" cy="24" r="8" stroke="#eee8dc" stroke-width="1.5"/>
+            <path d="M24 6V12M24 36V42M6 24H12M36 24H42" stroke="#fcd34d" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="24" cy="24" r="2.5" fill="#fcd34d"/>
+          </svg>`,
+          prism: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <polygon points="24,9 39,35 9,35" fill="#c4b5fd" fill-opacity="0.16" stroke="#c4b5fd" stroke-width="1.6" stroke-linejoin="round"/>
+            <polygon points="24,17 32,31 16,31" stroke="#eee8dc" stroke-width="1.2" stroke-opacity="0.7" stroke-linejoin="round"/>
+          </svg>`,
+          cloudwave: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <path d="M8 26C12 18 17 18 20 23C23 15 30 15 33 23C36 20 39 22 40 26C36 31 12 31 8 26Z" fill="#a7f3d0" fill-opacity="0.18" stroke="#a7f3d0" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M12 33H36" stroke="#eee8dc" stroke-opacity="0.45" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>`,
+          horizon: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <path d="M12 28A12 12 0 0 1 36 28" fill="#eee8dc" fill-opacity="0.16" stroke="#eee8dc" stroke-width="1.5"/>
+            <line x1="7" y1="28" x2="41" y2="28" stroke="#a7f3d0" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="14" y1="34" x2="34" y2="34" stroke="#71717a" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>`,
+          moon: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <path d="M31 33A13 13 0 0 1 19 11A13 13 0 1 0 37 29A12.9 12.9 0 0 1 31 33Z" fill="#93c5fd" fill-opacity="0.22" stroke="#93c5fd" stroke-width="1.6" stroke-linejoin="round"/>
+            <circle cx="33" cy="14" r="1.8" fill="#eee8dc"/>
+            <circle cx="37" cy="20" r="1.2" fill="#93c5fd"/>
+          </svg>`,
+          crescent: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="14" stroke="#93c5fd" stroke-opacity="0.25" stroke-width="1.3"/>
+            <path d="M28 14A10.5 10.5 0 1 0 34 29A8.5 8.5 0 1 1 28 14Z" fill="#eee8dc" fill-opacity="0.82"/>
+          </svg>`,
+          sunburst: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="7" fill="#fcd34d" fill-opacity="0.25" stroke="#fcd34d" stroke-width="1.6"/>
+            <path d="M24 8V13M24 35V40M8 24H13M35 24H40M12.7 12.7L16.2 16.2M31.8 31.8L35.3 35.3M35.3 12.7L31.8 16.2M16.2 31.8L12.7 35.3" stroke="#eee8dc" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>`,
+          spiral: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <path d="M24 24C24 20.5 27.5 19 30 21.5C33.5 25 31 31.5 25.5 32.5C18.5 33.8 13 27.5 14 20.5C15.2 12 23.5 8.5 31 11.5C37.5 14 40 21 38.5 28" stroke="#c4b5fd" stroke-width="1.7" stroke-linecap="round"/>
+            <circle cx="24" cy="24" r="2.2" fill="#eee8dc"/>
+          </svg>`,
+          ripple: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <ellipse cx="24" cy="28" rx="17" ry="7" stroke="#5eead4" stroke-opacity="0.35" stroke-width="1.4"/>
+            <ellipse cx="24" cy="28" rx="10" ry="4" stroke="#5eead4" stroke-opacity="0.7" stroke-width="1.5"/>
+            <path d="M24 12C24 12 28 17.5 28 20.5A4 4 0 0 1 20 20.5C20 17.5 24 12 24 12Z" fill="#eee8dc" fill-opacity="0.85"/>
+          </svg>`,
+          balance: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <circle cx="18" cy="24" r="10" stroke="#5eead4" stroke-width="1.5" stroke-opacity="0.75"/>
+            <circle cx="30" cy="24" r="10" stroke="#eee8dc" stroke-width="1.5" stroke-opacity="0.75"/>
+          </svg>`,
+          star: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <polygon points="24,9 28,19 39,19 30,26 33,37 24,30 15,37 18,26 9,19 20,19" fill="#5eead4" fill-opacity="0.16" stroke="#eee8dc" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>`,
+          eye: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <path d="M8 24C12.5 16.5 18 13.5 24 13.5C30 13.5 35.5 16.5 40 24C35.5 31.5 30 34.5 24 34.5C18 34.5 12.5 31.5 8 24Z" stroke="#eee8dc" stroke-width="1.5" fill="#5eead4" fill-opacity="0.1"/>
+            <circle cx="24" cy="24" r="5" stroke="#5eead4" stroke-width="1.6"/>
+            <circle cx="24" cy="24" r="2" fill="#eee8dc"/>
+          </svg>`,
+          custom: `<svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+            <rect x="11" y="11" width="26" height="26" rx="7" transform="rotate(45 24 24)" fill="#eee8dc" fill-opacity="0.1" stroke="#eee8dc" stroke-width="1.4"/>
+            <path d="M15 24H19L22 18L26 30L29 24H33" stroke="#5eead4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>`
+        };
+
+        return svgs[key] || svgs.custom;
+      }
+
+      /* ======================================================================
+         5. WEB AUDIO ENGINE (True Stereo Binaural + Pink/Brown Noise)
+         ====================================================================== */
+      class BinauralAudioEngine {
+        constructor() {
+          this.ctx = null;
+          this.leftOsc = null;
+          this.rightOsc = null;
+          this.toneGain = null;
+          this.masterGain = null;
+          this.noiseSource = null;
+          this.noiseGain = null;
+          this.pinkBuffer = null;
+          this.brownBuffer = null;
+          this.isRunning = false;
+          this.stopTimeout = null;
+        }
+
+        ensureContext() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+              throw new Error('Web Audio API is not supported in this browser.');
+            }
+            this.ctx = new AudioCtx();
+            this.buildNoiseBuffers();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        }
+
+        buildNoiseBuffers() {
+          const sampleRate = this.ctx.sampleRate;
+          const length = sampleRate * 4; // 4 seconds seamless loop
+
+          // Pink Noise (Paul Kellet's refined filter)
+          this.pinkBuffer = this.ctx.createBuffer(2, length, sampleRate);
+          for (let ch = 0; ch < 2; ch++) {
+            const out = this.pinkBuffer.getChannelData(ch);
+            let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+            for (let i = 0; i < length; i++) {
+              const white = Math.random() * 2 - 1;
+              b0 = 0.99886 * b0 + white * 0.0555179;
+              b1 = 0.99332 * b1 + white * 0.0750759;
+              b2 = 0.96900 * b2 + white * 0.1538520;
+              b3 = 0.86650 * b3 + white * 0.3104856;
+              b4 = 0.55000 * b4 + white * 0.5329522;
+              b5 = -0.7616 * b5 - white * 0.0168980;
+              out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
+              b6 = white * 0.115926;
+            }
+          }
+
+          // Brown Noise (Leaky integration)
+          this.brownBuffer = this.ctx.createBuffer(2, length, sampleRate);
+          for (let ch = 0; ch < 2; ch++) {
+            const out = this.brownBuffer.getChannelData(ch);
+            let lastOut = 0.0;
+            for (let i = 0; i < length; i++) {
+              const white = Math.random() * 2 - 1;
+              lastOut = (lastOut + 0.02 * white) / 1.02;
+              out[i] = lastOut * 1.4;
+            }
+          }
+        }
+
+        getTargetMasterGain(volumePct, isMuted) {
+          if (isMuted || volumePct <= 0) return 0.0001;
+          // Perceptual curve scaled to comfortable headphone headroom (max 0.36)
+          const norm = clamp(volumePct, 0, 100) / 100;
+          return Math.max(0.0001, Math.pow(norm, 1.5) * 0.36);
+        }
+
+        getTargetNoiseGain(noiseType, noiseMixPct) {
+          if (noiseType === 'off' || noiseMixPct <= 0) return 0.0001;
+          const norm = clamp(noiseMixPct, 0, 100) / 100;
+          return Math.max(0.0001, norm * 0.32);
+        }
+
+        start(carrierHz, beatHz, volumePct, isMuted, noiseType, noiseMixPct) {
+          this.ensureContext();
+          if (this.stopTimeout) {
+            clearTimeout(this.stopTimeout);
+            this.stopTimeout = null;
+          }
+          if (this.isRunning) {
+            this.teardownNodes();
+          }
+
+          const now = this.ctx.currentTime;
+
+          // Master gain with smooth fade-in (70ms)
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.setValueAtTime(0.0001, now);
+          this.masterGain.connect(this.ctx.destination);
+
+          // Binaural oscillators
+          this.toneGain = this.ctx.createGain();
+          this.toneGain.gain.setValueAtTime(1.0, now);
+          this.toneGain.connect(this.masterGain);
+
+          this.leftOsc = this.ctx.createOscillator();
+          this.rightOsc = this.ctx.createOscillator();
+          this.leftOsc.type = 'sine';
+          this.rightOsc.type = 'sine';
+          this.leftOsc.frequency.setValueAtTime(carrierHz, now);
+          this.rightOsc.frequency.setValueAtTime(carrierHz + beatHz, now);
+
+          // True stereo separation: StereoPannerNode with ChannelMergerNode fallback
+          if (typeof this.ctx.createStereoPanner === 'function') {
+            const leftPan = this.ctx.createStereoPanner();
+            const rightPan = this.ctx.createStereoPanner();
+            leftPan.pan.setValueAtTime(-1, now);
+            rightPan.pan.setValueAtTime(1, now);
+            this.leftOsc.connect(leftPan).connect(this.toneGain);
+            this.rightOsc.connect(rightPan).connect(this.toneGain);
+          } else {
+            const merger = this.ctx.createChannelMerger(2);
+            this.leftOsc.connect(merger, 0, 0);
+            this.rightOsc.connect(merger, 0, 1);
+            merger.connect(this.toneGain);
+          }
+
+          this.leftOsc.start(now);
+          this.rightOsc.start(now);
+
+          // Ambient noise layer
+          this.noiseGain = this.ctx.createGain();
+          this.noiseGain.gain.setValueAtTime(this.getTargetNoiseGain(noiseType, noiseMixPct), now);
+          this.noiseGain.connect(this.masterGain);
+          this.attachNoiseSource(noiseType);
+
+          // Smooth ramp up to prevent clicks/pops
+          const targetVol = this.getTargetMasterGain(volumePct, isMuted);
+          this.masterGain.gain.linearRampToValueAtTime(targetVol, now + 0.075);
+
+          this.isRunning = true;
+        }
+
+        attachNoiseSource(noiseType) {
+          if (this.noiseSource) {
+            try { this.noiseSource.stop(); } catch (_) {}
+            try { this.noiseSource.disconnect(); } catch (_) {}
+            this.noiseSource = null;
+          }
+          if (!this.ctx || !this.noiseGain || noiseType === 'off') return;
+
+          const src = this.ctx.createBufferSource();
+          src.buffer = noiseType === 'pink' ? this.pinkBuffer : this.brownBuffer;
+          src.loop = true;
+          src.connect(this.noiseGain);
+          src.start(this.ctx.currentTime);
+          this.noiseSource = src;
+        }
+
+        updateFrequencies(carrierHz, beatHz) {
+          if (!this.isRunning || !this.ctx || !this.leftOsc || !this.rightOsc) return;
+          const now = this.ctx.currentTime;
+          this.leftOsc.frequency.cancelScheduledValues(now);
+          this.rightOsc.frequency.cancelScheduledValues(now);
+          this.leftOsc.frequency.setValueAtTime(this.leftOsc.frequency.value, now);
+          this.rightOsc.frequency.setValueAtTime(this.rightOsc.frequency.value, now);
+          this.leftOsc.frequency.linearRampToValueAtTime(carrierHz, now + 0.045);
+          this.rightOsc.frequency.linearRampToValueAtTime(carrierHz + beatHz, now + 0.045);
+        }
+
+        updateVolume(volumePct, isMuted) {
+          if (!this.isRunning || !this.ctx || !this.masterGain) return;
+          const now = this.ctx.currentTime;
+          const target = this.getTargetMasterGain(volumePct, isMuted);
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
+          this.masterGain.gain.linearRampToValueAtTime(target, now + 0.045);
+        }
+
+        updateNoise(noiseType, noiseMixPct) {
+          if (!this.isRunning || !this.ctx || !this.noiseGain) return;
+          const now = this.ctx.currentTime;
+          const target = this.getTargetNoiseGain(noiseType, noiseMixPct);
+          this.noiseGain.gain.cancelScheduledValues(now);
+          this.noiseGain.gain.setValueAtTime(this.noiseGain.gain.value, now);
+          this.attachNoiseSource(noiseType);
+          this.noiseGain.gain.linearRampToValueAtTime(target, now + 0.06);
+        }
+
+        stop(fadeSec = 0.075, onComplete = null) {
+          if (!this.isRunning || !this.ctx || !this.masterGain) {
+            this.isRunning = false;
+            if (onComplete) onComplete();
+            return;
+          }
+          const now = this.ctx.currentTime;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
+          this.masterGain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+          this.isRunning = false;
+
+          if (this.stopTimeout) clearTimeout(this.stopTimeout);
+          this.stopTimeout = setTimeout(() => {
+            this.teardownNodes();
+            if (onComplete) onComplete();
+          }, Math.ceil(fadeSec * 1000) + 30);
+        }
+
+        teardownNodes() {
+          [this.leftOsc, this.rightOsc, this.noiseSource].forEach((node) => {
+            if (node) {
+              try { node.stop(); } catch (_) {}
+              try { node.disconnect(); } catch (_) {}
+            }
+          });
+          if (this.toneGain) { try { this.toneGain.disconnect(); } catch (_) {} }
+          if (this.noiseGain) { try { this.noiseGain.disconnect(); } catch (_) {} }
+          if (this.masterGain) { try { this.masterGain.disconnect(); } catch (_) {} }
+          this.leftOsc = null;
+          this.rightOsc = null;
+          this.noiseSource = null;
+          this.toneGain = null;
+          this.noiseGain = null;
+          this.masterGain = null;
+        }
+      }
+
+      const audio = new BinauralAudioEngine();
+
+      /* ======================================================================
+         6. DOM REFERENCES
+         ====================================================================== */
+      const dom = {
+        studioSection: document.getElementById('studioSection'),
+        miniPlayer: document.getElementById('miniPlayer'),
+        miniDot: document.getElementById('miniDot'),
+        miniTitle: document.getElementById('miniTitle'),
+        miniMeta: document.getElementById('miniMeta'),
+        miniStepDown: document.getElementById('miniStepDown'),
+        miniStepUp: document.getElementById('miniStepUp'),
+        miniTopBtn: document.getElementById('miniTopBtn'),
+        miniPlayBtn: document.getElementById('miniPlayBtn'),
+
+        activePresetName: document.getElementById('activePresetName'),
+        bandBadge: document.getElementById('bandBadge'),
+        openSaveModalBtn: document.getElementById('openSaveModalBtn'),
+
+        waveCanvas: document.getElementById('waveCanvas'),
+        vizStatusPill: document.getElementById('vizStatusPill'),
+        vizLeftHz: document.getElementById('vizLeftHz'),
+        vizBeatHz: document.getElementById('vizBeatHz'),
+        vizRightHz: document.getElementById('vizRightHz'),
+
+        mainPlayBtn: document.getElementById('mainPlayBtn'),
+        beatDownBtn: document.getElementById('beatDownBtn'),
+        beatUpBtn: document.getElementById('beatUpBtn'),
+        beatHzDisplay: document.getElementById('beatHzDisplay'),
+        beatSlider: document.getElementById('beatSlider'),
+        stepPills: document.querySelectorAll('.step-pill'),
+
+        carrierDownBtn: document.getElementById('carrierDownBtn'),
+        carrierUpBtn: document.getElementById('carrierUpBtn'),
+        carrierHzDisplay: document.getElementById('carrierHzDisplay'),
+        carrierSlider: document.getElementById('carrierSlider'),
+
+        muteBtn: document.getElementById('muteBtn'),
+        volumeSlider: document.getElementById('volumeSlider'),
+        volumeDisplay: document.getElementById('volumeDisplay'),
+
+        noisePills: document.querySelectorAll('[data-noise]'),
+        noiseMixRow: document.getElementById('noiseMixRow'),
+        noiseSlider: document.getElementById('noiseSlider'),
+        noiseMixDisplay: document.getElementById('noiseMixDisplay'),
+
+        timerPills: document.querySelectorAll('[data-timer]'),
+        timerDisplay: document.getElementById('timerDisplay'),
+
+        libraryCount: document.getElementById('libraryCount'),
+        filterBar: document.getElementById('filterBar'),
+        libraryContainer: document.getElementById('libraryContainer'),
+
+        exportJsonBtn: document.getElementById('exportJsonBtn'),
+        importJsonBtn: document.getElementById('importJsonBtn'),
+        importFileInput: document.getElementById('importFileInput'),
+
+        saveModal: document.getElementById('saveModal'),
+        closeSaveModalBtn: document.getElementById('closeSaveModalBtn'),
+        cancelSaveBtn: document.getElementById('cancelSaveBtn'),
+        saveSnapshotBar: document.getElementById('saveSnapshotBar'),
+        savePresetForm: document.getElementById('savePresetForm'),
+        presetNameInput: document.getElementById('presetNameInput'),
+        presetNameError: document.getElementById('presetNameError'),
+        presetCategorySelect: document.getElementById('presetCategorySelect'),
+        presetNoteInput: document.getElementById('presetNoteInput'),
+
+        deleteModal: document.getElementById('deleteModal'),
+        closeDeleteModalBtn: document.getElementById('closeDeleteModalBtn'),
+        cancelDeleteBtn: document.getElementById('cancelDeleteBtn'),
+        confirmDeleteBtn: document.getElementById('confirmDeleteBtn'),
+        deleteModalDesc: document.getElementById('deleteModalDesc'),
+
+        toast: document.getElementById('toast')
+      };
+
+      /* ======================================================================
+         7. PERSISTENCE (localStorage)
+         ====================================================================== */
+      function loadStorage() {
+        try {
+          const rawCustom = localStorage.getItem(STORAGE_CUSTOM_KEY);
+          if (rawCustom) {
+            const parsed = JSON.parse(rawCustom);
+            if (Array.isArray(parsed)) {
+              state.customPresets = parsed.filter(
+                (p) => p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.beatHz === 'number'
+              );
+            }
+          }
+        } catch (err) {
+          console.warn('Could not load custom presets:', err);
+        }
+
+        try {
+          const rawFavs = localStorage.getItem(STORAGE_FAVS_KEY);
+          if (rawFavs) {
+            const parsedFavs = JSON.parse(rawFavs);
+            if (Array.isArray(parsedFavs)) {
+              state.favorites = new Set(parsedFavs);
+            }
+          }
+        } catch (err) {
+          console.warn('Could not load favorites:', err);
+        }
+      }
+
+      function persistCustomPresets() {
+        try {
+          localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(state.customPresets));
+        } catch (err) {
+          showToast('Storage full: could not save preset locally.');
+        }
+      }
+
+      function persistFavorites() {
+        try {
+          localStorage.setItem(STORAGE_FAVS_KEY, JSON.stringify(Array.from(state.favorites)));
+        } catch (err) {
+          console.warn('Could not save favorites:', err);
+        }
+      }
+
+      function getAllPresets() {
+        return [...state.customPresets, ...CURATED_PRESETS];
+      }
+
+      /* ======================================================================
+         8. TOAST FEEDBACK
+         ====================================================================== */
+      function showToast(message) {
+        dom.toast.textContent = message;
+        dom.toast.classList.add('show');
+        if (toastTimeoutId) clearTimeout(toastTimeoutId);
+        toastTimeoutId = setTimeout(() => {
+          dom.toast.classList.remove('show');
+        }, 2600);
+      }
+
+      /* ======================================================================
+         9. PLAYBACK & SESSION TIMER CONTROLLER
+         ====================================================================== */
+      function startPlayback() {
+        try {
+          audio.start(
+            state.carrierHz,
+            state.beatHz,
+            state.volume,
+            state.isMuted,
+            state.noiseType,
+            state.noiseMix
+          );
+          state.isPlaying = true;
+          if (state.timerMinutes > 0 && state.timerRemainingSec <= 0) {
+            state.timerRemainingSec = state.timerMinutes * 60;
+          }
+          startTimerLoop();
+          syncUI();
+        } catch (err) {
+          showToast('Audio unavailable: ' + err.message);
+        }
+      }
+
+      function pausePlayback(fadeSec = 0.075) {
+        audio.stop(fadeSec);
+        state.isPlaying = false;
+        stopTimerLoop();
+        syncUI();
+      }
+
+      function togglePlayback() {
+        if (state.isPlaying) {
+          pausePlayback();
+        } else {
+          startPlayback();
+        }
+      }
+
+      function startTimerLoop() {
+        stopTimerLoop();
+        if (state.timerMinutes <= 0 || !state.isPlaying) return;
+        timerIntervalId = setInterval(() => {
+          if (!state.isPlaying) {
+            stopTimerLoop();
+            return;
+          }
+          state.timerRemainingSec -= 1;
+          updateTimerDisplay();
+
+          if (state.timerRemainingSec <= 0) {
+            stopTimerLoop();
+            state.timerRemainingSec = 0;
+            // Smooth 3-second fade-out on timer completion
+            audio.stop(3.0, () => {
+              state.isPlaying = false;
+              syncUI();
+              showToast('Session timer complete — faded out gently.');
+            });
+            showToast('Ending session with 3s fade-out...');
+          }
+        }, 1000);
+      }
+
+      function stopTimerLoop() {
+        if (timerIntervalId) {
+          clearInterval(timerIntervalId);
+          timerIntervalId = null;
+        }
+      }
+
+      function setTimerDuration(minutes) {
+        state.timerMinutes = minutes;
+        state.timerRemainingSec = minutes > 0 ? minutes * 60 : 0;
+        dom.timerPills.forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.timer) === minutes);
+        });
+        if (state.isPlaying) {
+          startTimerLoop();
+        }
+        updateTimerDisplay();
+      }
+
+      function updateTimerDisplay() {
+        if (state.timerMinutes <= 0) {
+          dom.timerDisplay.textContent = '∞ Continuous';
+          dom.timerDisplay.classList.add('idle');
+        } else {
+          const secs = state.timerRemainingSec > 0 ? state.timerRemainingSec : state.timerMinutes * 60;
+          dom.timerDisplay.textContent = formatTime(secs);
+          dom.timerDisplay.classList.toggle('idle', !state.isPlaying);
+        }
+      }
+
+      /* ======================================================================
+         10. GENERATOR PARAMETER MUTATORS
+         ====================================================================== */
+      function setBeatHz(newVal, markCustom = true) {
+        const clamped = Math.round(clamp(newVal, 0.5, 50.0) * 100) / 100;
+        state.beatHz = clamped;
+        if (markCustom) {
+          state.activePresetId = null;
+          state.activePresetName = 'Custom Frequency';
+        }
+        audio.updateFrequencies(state.carrierHz, state.beatHz);
+        syncUI();
+      }
+
+      function setCarrierHz(newVal, markCustom = true) {
+        const clamped = Math.round(clamp(newVal, 100, 500));
+        state.carrierHz = clamped;
+        if (markCustom) {
+          state.activePresetId = null;
+          state.activePresetName = 'Custom Frequency';
+        }
+        audio.updateFrequencies(state.carrierHz, state.beatHz);
+        syncUI();
+      }
+
+      function setVolume(newVal) {
+        state.volume = Math.round(clamp(newVal, 0, 100));
+        if (state.volume > 0 && state.isMuted) {
+          state.isMuted = false;
+        }
+        audio.updateVolume(state.volume, state.isMuted);
+        syncVolumeUI();
+      }
+
+      function toggleMute() {
+        state.isMuted = !state.isMuted;
+        audio.updateVolume(state.volume, state.isMuted);
+        syncVolumeUI();
+      }
+
+      function setNoiseType(type) {
+        state.noiseType = type;
+        audio.updateNoise(state.noiseType, state.noiseMix);
+        syncNoiseUI();
+      }
+
+      function setNoiseMix(mix) {
+        state.noiseMix = Math.round(clamp(mix, 0, 100));
+        audio.updateNoise(state.noiseType, state.noiseMix);
+        syncNoiseUI();
+      }
+
+      function loadAndPlayPreset(preset) {
+        // If clicking the currently playing preset, toggle pause
+        if (state.activePresetId === preset.id && state.isPlaying) {
+          pausePlayback();
+          return;
+        }
+
+        state.beatHz = preset.beatHz;
+        state.carrierHz = preset.carrierHz;
+        state.activePresetId = preset.id;
+        state.activePresetName = preset.name;
+
+        if (typeof preset.volume === 'number') {
+          state.volume = clamp(preset.volume, 0, 100);
+          state.isMuted = false;
+        }
+        if (preset.noiseType) {
+          state.noiseType = preset.noiseType;
+        }
+        if (typeof preset.noiseMix === 'number') {
+          state.noiseMix = clamp(preset.noiseMix, 0, 100);
+        }
+
+        if (state.isPlaying) {
+          audio.updateFrequencies(state.carrierHz, state.beatHz);
+          audio.updateVolume(state.volume, state.isMuted);
+          audio.updateNoise(state.noiseType, state.noiseMix);
+          syncUI();
+        } else {
+          startPlayback();
+        }
+      }
+
+      /* ======================================================================
+         11. UI SYNCHRONIZATION
+         ====================================================================== */
+      function syncVolumeUI() {
+        dom.volumeSlider.value = state.volume;
+        dom.volumeDisplay.textContent = state.isMuted ? 'Muted' : `${state.volume}%`;
+        dom.muteBtn.innerHTML = state.isMuted || state.volume === 0 ? ICONS.volOff : ICONS.volOn;
+        dom.muteBtn.classList.toggle('muted', state.isMuted || state.volume === 0);
+      }
+
+      function syncNoiseUI() {
+        dom.noisePills.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.noise === state.noiseType);
+        });
+        dom.noiseSlider.value = state.noiseMix;
+        const isOff = state.noiseType === 'off';
+        dom.noiseMixRow.classList.toggle('disabled', isOff);
+        dom.noiseMixDisplay.textContent = isOff
+          ? 'Off'
+          : `${state.noiseType === 'pink' ? 'Pink' : 'Brown'} · ${state.noiseMix}%`;
+      }
+
+      function syncUI() {
+        const band = getBrainwaveBand(state.beatHz);
+        const beatStr = formatHz(state.beatHz);
+        const leftStr = state.carrierHz.toFixed(1);
+        const rightStr = (state.carrierHz + state.beatHz).toFixed(1);
+
+        // Header & Badges
+        dom.activePresetName.textContent = state.activePresetName;
+        dom.bandBadge.textContent = `${band.name} · ${band.range}`;
+        dom.bandBadge.dataset.band = band.name;
+
+        // Visualizer Readouts
+        dom.vizLeftHz.textContent = leftStr;
+        dom.vizBeatHz.textContent = beatStr;
+        dom.vizRightHz.textContent = rightStr;
+        dom.vizStatusPill.textContent = state.isPlaying ? 'ACTIVE · STEREO' : 'PAUSED';
+        dom.vizStatusPill.classList.toggle('active', state.isPlaying);
+
+        // Beat & Carrier Controls
+        dom.beatHzDisplay.textContent = beatStr;
+        dom.beatSlider.value = state.beatHz;
+        dom.carrierHzDisplay.textContent = `${state.carrierHz} Hz`;
+        dom.carrierSlider.value = state.carrierHz;
+
+        // Play Buttons
+        dom.mainPlayBtn.innerHTML = state.isPlaying ? ICONS.pause : ICONS.play;
+        dom.mainPlayBtn.classList.toggle('playing', state.isPlaying);
+        dom.mainPlayBtn.setAttribute('aria-label', state.isPlaying ? 'Pause binaural beat' : 'Play binaural beat');
+
+        // Mini-Player Sync
+        dom.miniTitle.textContent = state.activePresetName;
+        dom.miniMeta.textContent = `${beatStr} Hz · ${band.name} · ${state.carrierHz} Hz`;
+        dom.miniDot.classList.toggle('playing', state.isPlaying);
+        dom.miniPlayBtn.innerHTML = state.isPlaying ? ICONS.pauseSm : ICONS.playSm;
+
+        syncVolumeUI();
+        syncNoiseUI();
+        updateTimerDisplay();
+        syncActiveCards();
+      }
+
+      function syncActiveCards() {
+        const cards = dom.libraryContainer.querySelectorAll('.preset-card');
+        cards.forEach((card) => {
+          const id = card.dataset.presetId;
+          const isCurrent = id === state.activePresetId;
+          const isCardPlaying = isCurrent && state.isPlaying;
+          card.classList.toggle('is-active', isCurrent);
+          const playBtn = card.querySelector('.card-play-btn');
+          if (playBtn) {
+            playBtn.innerHTML = isCardPlaying ? ICONS.pauseSm : ICONS.playSm;
+            playBtn.setAttribute('aria-label', isCardPlaying ? 'Pause preset' : 'Play preset');
+          }
+        });
+      }
+
+      /* ======================================================================
+         12. LIBRARY RENDERING & FILTERING
+         ====================================================================== */
+      function renderFilterBar() {
+        const all = getAllPresets();
+        const savedCount = state.customPresets.length;
+        const favCount = all.filter((p) => state.favorites.has(p.id)).length;
+
+        dom.filterBar.innerHTML = '';
+        FILTER_PILLS.forEach((pill) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'filter-pill' + (state.activeFilter === pill ? ' active' : '');
+          btn.dataset.filter = pill;
+
+          let countBadge = '';
+          if (pill === 'My Saved' && savedCount > 0) {
+            countBadge = `<span class="pill-count mono">${savedCount}</span>`;
+          } else if (pill === 'Favorites' && favCount > 0) {
+            countBadge = `<span class="pill-count mono">${favCount}</span>`;
+          }
+
+          btn.innerHTML = `${pill}${countBadge}`;
+          btn.addEventListener('click', () => {
+            state.activeFilter = pill;
+            renderFilterBar();
+            renderLibrary();
+          });
+          dom.filterBar.appendChild(btn);
+        });
+      }
+
+      function createPresetCard(preset) {
+        const band = getBrainwaveBand(preset.beatHz);
+        const isFav = state.favorites.has(preset.id);
+        const isCurrent = state.activePresetId === preset.id;
+        const isCardPlaying = isCurrent && state.isPlaying;
+
+        const card = document.createElement('article');
+        card.className = 'preset-card' + (isCurrent ? ' is-active' : '');
+        card.dataset.presetId = preset.id;
+
+        const noiseTag = preset.noiseType && preset.noiseType !== 'off'
+          ? ` · ${preset.noiseType === 'pink' ? 'Pink' : 'Brown'}`
+          : '';
+
+        card.innerHTML = `
+          <div>
+            <div class="card-emblem-box">
+              ${preset.isCustom ? '<span class="custom-tag">Saved</span>' : ''}
+              ${getEmblemSVG(preset.emblem, preset.category)}
+            </div>
+            <div class="card-body" style="margin-top:10px;">
+              <h3 class="card-title">${escapeHTML(preset.name)}</h3>
+              <div class="card-freq mono">${formatHz(preset.beatHz)} Hz · ${band.name} · Binaural${noiseTag}</div>
+              <p class="card-desc">${escapeHTML(preset.desc || `${preset.carrierHz} Hz carrier tone.`)}</p>
+            </div>
+          </div>
+          <div class="card-footer">
+            <div class="card-left-actions">
+              <button type="button" class="card-icon-btn fav-btn ${isFav ? 'favorited' : ''}" aria-label="${isFav ? 'Remove from favorites' : 'Add to favorites'}">
+                ${isFav ? ICONS.heartFilled : ICONS.heartOutline}
+              </button>
+              ${preset.isCustom ? `<button type="button" class="card-icon-btn delete-btn" aria-label="Delete saved preset">${ICONS.trash}</button>` : ''}
+            </div>
+            <button type="button" class="card-play-btn" aria-label="${isCardPlaying ? 'Pause preset' : 'Play preset'}">
+              ${isCardPlaying ? ICONS.pauseSm : ICONS.playSm}
+            </button>
+          </div>
+        `;
+
+        // Play / Pause handler
+        card.querySelector('.card-play-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          loadAndPlayPreset(preset);
+        });
+
+        // Favorite toggle handler
+        card.querySelector('.fav-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (state.favorites.has(preset.id)) {
+            state.favorites.delete(preset.id);
+          } else {
+            state.favorites.add(preset.id);
+          }
+          persistFavorites();
+          renderFilterBar();
+          renderLibrary();
+        });
+
+        // Delete handler for custom presets
+        const delBtn = card.querySelector('.delete-btn');
+        if (delBtn) {
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openDeleteModal(preset);
+          });
+        }
+
+        return card;
+      }
+
+      function renderLibrary() {
+        const all = getAllPresets();
+        dom.libraryContainer.innerHTML = '';
+
+        let visiblePresets = [];
+        if (state.activeFilter === 'All') {
+          visiblePresets = all;
+        } else if (state.activeFilter === 'My Saved') {
+          visiblePresets = state.customPresets;
+        } else if (state.activeFilter === 'Favorites') {
+          visiblePresets = all.filter((p) => state.favorites.has(p.id));
+        } else {
+          visiblePresets = all.filter((p) => p.category === state.activeFilter);
+        }
+
+        dom.libraryCount.textContent = `${visiblePresets.length} ${visiblePresets.length === 1 ? 'preset' : 'presets'}`;
+
+        if (visiblePresets.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          if (state.activeFilter === 'My Saved') {
+            empty.innerHTML = `
+              <p>You haven't saved any custom frequencies yet. Dial in a tone above and tap <strong>Save Preset</strong> to build your personal library.</p>
+              <button type="button" class="btn-primary" id="emptySaveTrigger">Save Current Frequency</button>
+            `;
+            dom.libraryContainer.appendChild(empty);
+            empty.querySelector('#emptySaveTrigger').addEventListener('click', openSaveModal);
+          } else if (state.activeFilter === 'Favorites') {
+            empty.innerHTML = `<p>Tap the heart icon on any frequency card to pin your go-to sessions here.</p>`;
+            dom.libraryContainer.appendChild(empty);
+          } else {
+            empty.innerHTML = `<p>No presets in this category yet.</p>`;
+            dom.libraryContainer.appendChild(empty);
+          }
+          return;
+        }
+
+        // Grouped by Category when viewing "All", otherwise single flat section
+        if (state.activeFilter === 'All') {
+          CATEGORIES.forEach((cat) => {
+            const items = visiblePresets.filter((p) => p.category === cat);
+            if (items.length === 0) return;
+            appendCategorySection(cat, items);
+          });
+        } else {
+          appendCategorySection(state.activeFilter, visiblePresets);
+        }
+      }
+
+      function appendCategorySection(title, items) {
+        const section = document.createElement('section');
+        section.className = 'category-section';
+
+        const heading = document.createElement('h3');
+        heading.className = 'category-heading';
+        heading.innerHTML = `${escapeHTML(title)} <span class="cat-sub mono">${items.length}</span>`;
+        section.appendChild(heading);
+
+        const grid = document.createElement('div');
+        grid.className = 'preset-grid';
+        items.forEach((preset) => {
+          grid.appendChild(createPresetCard(preset));
+        });
+        section.appendChild(grid);
+        dom.libraryContainer.appendChild(section);
+      }
+
+      function escapeHTML(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      /* ======================================================================
+         13. SAVE & DELETE MODALS
+         ====================================================================== */
+      function openSaveModal() {
+        const band = getBrainwaveBand(state.beatHz);
+        const noiseLabel = state.noiseType === 'off'
+          ? 'Noise: Off'
+          : `${state.noiseType === 'pink' ? 'Pink' : 'Brown'} ${state.noiseMix}%`;
+
+        dom.saveSnapshotBar.innerHTML = `
+          <span class="snapshot-chip">${formatHz(state.beatHz)} Hz · ${band.name}</span>
+          <span class="snapshot-chip">Carrier ${state.carrierHz} Hz</span>
+          <span class="snapshot-chip">Vol ${state.volume}%</span>
+          <span class="snapshot-chip">${noiseLabel}</span>
+        `;
+
+        dom.presetNameInput.value = '';
+        dom.presetNoteInput.value = '';
+        dom.presetNameError.textContent = '';
+        dom.saveModal.classList.add('open');
+        setTimeout(() => dom.presetNameInput.focus(), 60);
+      }
+
+      function closeSaveModal() {
+        dom.saveModal.classList.remove('open');
+      }
+
+      function handleSaveSubmit(e) {
+        e.preventDefault();
+        const name = dom.presetNameInput.value.trim();
+        if (!name) {
+          dom.presetNameError.textContent = 'Please enter a custom name for this frequency.';
+          dom.presetNameInput.focus();
+          return;
+        }
+
+        const category = dom.presetCategorySelect.value;
+        const note = dom.presetNoteInput.value.trim();
+
+        const newPreset = {
+          id: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          name,
+          category,
+          beatHz: state.beatHz,
+          carrierHz: state.carrierHz,
+          volume: state.volume,
+          noiseType: state.noiseType,
+          noiseMix: state.noiseMix,
+          desc: note || `Custom ${formatHz(state.beatHz)} Hz binaural preset (${state.carrierHz} Hz carrier).`,
+          isCustom: true,
+          createdAt: new Date().toISOString()
+        };
+
+        state.customPresets.unshift(newPreset);
+        state.activePresetId = newPreset.id;
+        state.activePresetName = newPreset.name;
+
+        persistCustomPresets();
+        closeSaveModal();
+        renderFilterBar();
+        renderLibrary();
+        syncUI();
+        showToast(`Saved "${name}" to ${category}`);
+      }
+
+      function openDeleteModal(preset) {
+        state.pendingDeleteId = preset.id;
+        dom.deleteModalDesc.textContent = `Remove "${preset.name}" (${formatHz(preset.beatHz)} Hz) from your saved library? This cannot be undone.`;
+        dom.deleteModal.classList.add('open');
+      }
+
+      function closeDeleteModal() {
+        state.pendingDeleteId = null;
+        dom.deleteModal.classList.remove('open');
+      }
+
+      function confirmDeletePreset() {
+        if (!state.pendingDeleteId) return;
+        const idx = state.customPresets.findIndex((p) => p.id === state.pendingDeleteId);
+        if (idx !== -1) {
+          const removed = state.customPresets[idx];
+          state.customPresets.splice(idx, 1);
+          state.favorites.delete(removed.id);
+          if (state.activePresetId === removed.id) {
+            state.activePresetId = null;
+            state.activePresetName = 'Custom Frequency';
+          }
+          persistCustomPresets();
+          persistFavorites();
+          renderFilterBar();
+          renderLibrary();
+          syncUI();
+          showToast(`Deleted "${removed.name}"`);
+        }
+        closeDeleteModal();
+      }
+
+      /* ======================================================================
+         14. EXPORT / IMPORT JSON BACKUP
+         ====================================================================== */
+      function exportLibraryJSON() {
+        const payload = {
+          app: 'Binaural Studio',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          customPresets: state.customPresets,
+          favorites: Array.from(state.favorites)
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `binaural-library-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Exported library backup (.json)');
+      }
+
+      function handleImportFile(e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result);
+            let addedCount = 0;
+
+            if (Array.isArray(data.customPresets)) {
+              const existingIds = new Set(state.customPresets.map((p) => p.id));
+              data.customPresets.forEach((p) => {
+                if (p && typeof p.name === 'string' && typeof p.beatHz === 'number') {
+                  const id = typeof p.id === 'string' && !existingIds.has(p.id)
+                    ? p.id
+                    : 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+                  existingIds.add(id);
+                  state.customPresets.unshift({
+                    id,
+                    name: p.name.slice(0, 48),
+                    category: CATEGORIES.includes(p.category) ? p.category : 'Custom',
+                    beatHz: clamp(Number(p.beatHz), 0.5, 50),
+                    carrierHz: clamp(Number(p.carrierHz) || 200, 100, 500),
+                    volume: typeof p.volume === 'number' ? clamp(p.volume, 0, 100) : 55,
+                    noiseType: ['off', 'pink', 'brown'].includes(p.noiseType) ? p.noiseType : 'off',
+                    noiseMix: typeof p.noiseMix === 'number' ? clamp(p.noiseMix, 0, 100) : 25,
+                    desc: typeof p.desc === 'string' ? p.desc.slice(0, 140) : '',
+                    isCustom: true
+                  });
+                  addedCount++;
+                }
+              });
+            }
+
+            if (Array.isArray(data.favorites)) {
+              data.favorites.forEach((favId) => {
+                if (typeof favId === 'string') state.favorites.add(favId);
+              });
+            }
+
+            persistCustomPresets();
+            persistFavorites();
+            renderFilterBar();
+            renderLibrary();
+            showToast(`Imported ${addedCount} custom ${addedCount === 1 ? 'preset' : 'presets'}.`);
+          } catch (err) {
+            showToast('Invalid JSON backup file.');
+          } finally {
+            dom.importFileInput.value = '';
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      /* ======================================================================
+         15. LIVE DUAL-WAVE INTERFERENCE VISUALIZER (Responsive HiDPI Canvas)
+         ====================================================================== */
+      const canvas = dom.waveCanvas;
+      const ctx2d = canvas.getContext('2d');
+      let canvasWidth = 300;
+      let canvasHeight = 120;
+      let animPhase = 0;
+      let lastFrameTime = performance.now();
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvasWidth = Math.max(200, rect.width);
+        canvasHeight = Math.max(100, rect.height);
+        canvas.width = Math.floor(canvasWidth * dpr);
+        canvas.height = Math.floor(canvasHeight * dpr);
+        ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawVisualizer(now) {
+        const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+        lastFrameTime = now;
+
+        const speed = state.isPlaying ? 1.0 : 0.14;
+        animPhase += dt * speed;
+
+        ctx2d.clearRect(0, 0, canvasWidth, canvasHeight);
+
+        const midY = canvasHeight * 0.46;
+        const amp = state.isPlaying ? canvasHeight * 0.22 : canvasHeight * 0.11;
+
+        // Subtle center baseline
+        ctx2d.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx2d.lineWidth = 1;
+        ctx2d.beginPath();
+        ctx2d.moveTo(0, midY);
+        ctx2d.lineTo(canvasWidth, midY);
+        ctx2d.stroke();
+
+        // Spatial frequencies scaled visually so carrier & beat interference are clearly legible
+        const baseCycles = 3.5 + ((state.carrierHz - 100) / 400) * 4.5;
+        const beatVisualDelta = 0.25 + (state.beatHz / 50) * 2.2;
+        const leftK = (baseCycles * Math.PI * 2) / canvasWidth;
+        const rightK = ((baseCycles + beatVisualDelta) * Math.PI * 2) / canvasWidth;
+
+        // Real-time beat pulse modulation
+        const beatOmega = Math.min(state.beatHz, 20) * Math.PI * 2;
+        const phaseL = animPhase * 3.2;
+        const phaseR = phaseL + animPhase * (beatOmega * 0.25);
+
+        // Draw Left Ear Sine (Teal)
+        ctx2d.beginPath();
+        ctx2d.strokeStyle = state.isPlaying ? 'rgba(94, 234, 212, 0.42)' : 'rgba(94, 234, 212, 0.22)';
+        ctx2d.lineWidth = 1.4;
+        for (let x = 0; x <= canvasWidth; x += 3) {
+          const env = Math.sin((x / canvasWidth) * Math.PI); // Soft edge taper
+          const y = midY + Math.sin(x * leftK - phaseL) * amp * env;
+          if (x === 0) ctx2d.moveTo(x, y);
+          else ctx2d.lineTo(x, y);
+        }
+        ctx2d.stroke();
+
+        // Draw Right Ear Sine (Violet)
+        ctx2d.beginPath();
+        ctx2d.strokeStyle = state.isPlaying ? 'rgba(196, 181, 253, 0.42)' : 'rgba(196, 181, 253, 0.22)';
+        ctx2d.lineWidth = 1.4;
+        for (let x = 0; x <= canvasWidth; x += 3) {
+          const env = Math.sin((x / canvasWidth) * Math.PI);
+          const y = midY + Math.sin(x * rightK - phaseR) * amp * env;
+          if (x === 0) ctx2d.moveTo(x, y);
+          else ctx2d.lineTo(x, y);
+        }
+        ctx2d.stroke();
+
+        // Draw Composite Binaural Interference Wave (Warm Off-White)
+        ctx2d.beginPath();
+        ctx2d.strokeStyle = state.isPlaying ? 'rgba(238, 232, 220, 0.92)' : 'rgba(238, 232, 220, 0.38)';
+        ctx2d.lineWidth = 2;
+        for (let x = 0; x <= canvasWidth; x += 3) {
+          const env = Math.sin((x / canvasWidth) * Math.PI);
+          const lVal = Math.sin(x * leftK - phaseL);
+          const rVal = Math.sin(x * rightK - phaseR);
+          const combined = (lVal + rVal) * 0.55;
+          const y = midY + combined * amp * 1.15 * env;
+          if (x === 0) ctx2d.moveTo(x, y);
+          else ctx2d.lineTo(x, y);
+        }
+        ctx2d.stroke();
+
+        requestAnimationFrame(drawVisualizer);
+      }
+
+      /* ======================================================================
+         16. STICKY MINI-PLAYER OBSERVER
+         ====================================================================== */
+      function setupStickyMiniPlayer() {
+        if (!('IntersectionObserver' in window)) return;
+        const observer = new IntersectionObserver(
+          (entries) => {
+            const isStudioVisible = entries[0].isIntersecting;
+            dom.miniPlayer.classList.toggle('visible', !isStudioVisible);
+            dom.miniPlayer.setAttribute('aria-hidden', String(isStudioVisible));
+          },
+          { threshold: 0.08 }
+        );
+        observer.observe(dom.studioSection);
+      }
+
+      /* ======================================================================
+         17. EVENT LISTENERS
+         ====================================================================== */
+      function bindEvents() {
+        // Play / Pause
+        dom.mainPlayBtn.addEventListener('click', togglePlayback);
+        dom.miniPlayBtn.addEventListener('click', togglePlayback);
+
+        // Mini-player quick steppers & scroll-to-top
+        dom.miniStepDown.addEventListener('click', () => setBeatHz(state.beatHz - state.stepSize));
+        dom.miniStepUp.addEventListener('click', () => setBeatHz(state.beatHz + state.stepSize));
+        dom.miniTopBtn.addEventListener('click', () => {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        // Beat Frequency Stepper & Slider
+        dom.beatDownBtn.addEventListener('click', () => setBeatHz(state.beatHz - state.stepSize));
+        dom.beatUpBtn.addEventListener('click', () => setBeatHz(state.beatHz + state.stepSize));
+        dom.beatSlider.addEventListener('input', (e) => setBeatHz(parseFloat(e.target.value)));
+
+        // Step Size Pills
+        dom.stepPills.forEach((pill) => {
+          pill.addEventListener('click', () => {
+            state.stepSize = parseFloat(pill.dataset.step);
+            dom.stepPills.forEach((p) => p.classList.toggle('active', p === pill));
+          });
+        });
+
+        // Carrier Frequency Stepper & Slider
+        dom.carrierDownBtn.addEventListener('click', () => setCarrierHz(state.carrierHz - 5));
+        dom.carrierUpBtn.addEventListener('click', () => setCarrierHz(state.carrierHz + 5));
+        dom.carrierSlider.addEventListener('input', (e) => setCarrierHz(parseInt(e.target.value, 10)));
+
+        // Volume & Mute
+        dom.volumeSlider.addEventListener('input', (e) => setVolume(parseInt(e.target.value, 10)));
+        dom.muteBtn.addEventListener('click', toggleMute);
+
+        // Ambient Noise
+        dom.noisePills.forEach((pill) => {
+          pill.addEventListener('click', () => setNoiseType(pill.dataset.noise));
+        });
+        dom.noiseSlider.addEventListener('input', (e) => setNoiseMix(parseInt(e.target.value, 10)));
+
+        // Session Timer
+        dom.timerPills.forEach((pill) => {
+          pill.addEventListener('click', () => setTimerDuration(parseInt(pill.dataset.timer, 10)));
+        });
+
+        // Save Modal
+        dom.openSaveModalBtn.addEventListener('click', openSaveModal);
+        dom.closeSaveModalBtn.addEventListener('click', closeSaveModal);
+        dom.cancelSaveBtn.addEventListener('click', closeSaveModal);
+        dom.savePresetForm.addEventListener('submit', handleSaveSubmit);
+        dom.saveModal.addEventListener('click', (e) => {
+          if (e.target === dom.saveModal) closeSaveModal();
+        });
+
+        // Delete Modal
+        dom.closeDeleteModalBtn.addEventListener('click', closeDeleteModal);
+        dom.cancelDeleteBtn.addEventListener('click', closeDeleteModal);
+        dom.confirmDeleteBtn.addEventListener('click', confirmDeletePreset);
+        dom.deleteModal.addEventListener('click', (e) => {
+          if (e.target === dom.deleteModal) closeDeleteModal();
+        });
+
+        // Escape key closes modals; Space toggles playback when not typing
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeSaveModal();
+            closeDeleteModal();
+          } else if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(document.activeElement.tagName)) {
+            e.preventDefault();
+            togglePlayback();
+          }
+        });
+
+        // Export / Import JSON
+        dom.exportJsonBtn.addEventListener('click', exportLibraryJSON);
+        dom.importJsonBtn.addEventListener('click', () => dom.importFileInput.click());
+        dom.importFileInput.addEventListener('change', handleImportFile);
+
+        // Responsive Canvas Resize
+        window.addEventListener('resize', resizeCanvas);
+      }
+
+      /* ======================================================================
+         18. INITIALIZATION
+         ====================================================================== */
+      function init() {
+        loadStorage();
+        bindEvents();
+        renderFilterBar();
+        renderLibrary();
+        syncUI();
+        setupStickyMiniPlayer();
+        resizeCanvas();
+        requestAnimationFrame(drawVisualizer);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
