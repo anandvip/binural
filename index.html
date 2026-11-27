@@ -1,6 +1,379 @@
 <!DOCTYPE html>
-<!-- truncated for tool call size; full content from main branch -->
+<!--
+================================================================
+  Date created : 2026-11-27
+  Tool         : Claude Opus 5.5 (claude.ai)
+  Prompt used  :
+    "Create a binaural 4hz frequency generator with volume control and
+     binaural frequency stepper and save with custom name for replaying.
+     sort of library of frequency for different purposes like mediation
+     category, focus, narrow focus, let's experiment with this."
+    (Reference: screenshot of a binaural/noise/tones app with category
+     rows — Focus, Sleep, Relax, Meditate, Energize, etc.)
+
+  README.md
+  ---------
+  # Binaural Lab
+  A single-file, offline-first binaural beat generator.
+  - Two pure sine tones, one per ear (L = carrier − beat/2, R = carrier + beat/2).
+    The difference between them is the "beat" (default 4 Hz, theta band).
+  - Beat stepper with selectable step size (0.1 / 0.5 / 1 Hz), carrier slider,
+    volume with a capped safe ceiling, session timer with fade-out.
+  - Save any setting under a custom name and category (Meditation, Focus,
+    Narrow focus, Relax, Sleep, Energize, Custom) into a personal library
+    kept in localStorage; replay with one tap; delete with undo.
+  - Export / import the library as JSON (copy + paste) to move it between devices.
+  - Live picture: L and R waves drifting in phase, and the beat envelope over 1 s.
+  Headphones are required — on speakers both tones mix in the air and the
+  effect is lost. Evidence for brainwave "entrainment" is mixed [contested];
+  treat the band labels as conventions, not promises.
+
+  REVISIONS
+  - 2026-11-27  v1  first build
+================================================================
+-->
 <html lang="en-IN">
-<head><title>Binaural Lab</title></head>
-<body><h1>Binaural Lab</h1><p>Full content needs manual paste if truncated.</p></body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Binaural Lab</title>
+<style>
+/*
+VOICE: quiet, instrument-like, night-time — a tool you use with eyes half closed.
+IDEA: a two-channel tuning instrument / oscilloscope, like a sound engineer's phase scope.
+PICTURE: live scope — L wave, R wave drifting against it, and the beat envelope pulsing at the real beat rate.
+COLOUR and TYPE: deep ink ground, seafoam for left ear, coral for right ear; system sans, large tabular numerals.
+LAYOUT: scope + big beat readout first, controls in one calm column, library below grouped by category chips.
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f2ee,#11121a);--card:light-dark(#ffffff,#1b1d29);--line:light-dark(#dcdad2,#2b2e3e);
+--ink:light-dark(#15161d,#eceaf2);--mute:light-dark(#5d5f6b,#9a9cad);
+--l:light-dark(#0c8a72,#7fe0c4);--r:light-dark(#cf4f3a,#ff8f7d);--acc:light-dark(#0c8a72,#7fe0c4);--accInk:light-dark(#fff,#0d1a16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:clamp(18px,4vw,48px) max(4vw,14px)}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0 0 4px;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px}
+.sub{color:var(--mute);margin:0 0 20px;font-size:15px}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.fig{position:relative;min-height:300px;border-radius:14px;overflow:hidden}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.readout{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:12px}
+.big{font-size:clamp(48px,9vw,76px);font-weight:750;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.unit{font-size:20px;color:var(--mute)}
+.band{display:inline-block;padding:4px 12px;border-radius:99px;background:var(--line);font-weight:600;font-size:14px}
+.ears{display:flex;gap:18px;flex-wrap:wrap;font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;margin-top:8px}
+.ears b{font-weight:650}.ears .lc{color:var(--l)}.ears .rc{color:var(--r)}
+.row{margin:14px 0}
+label,.lab{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
+.step{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px}
+button,input,select,textarea{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);cursor:pointer;padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.step button{font-size:24px;font-weight:600}
+.step input{text-align:center;font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-height:44px}
+.seg{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.seg button{flex:1;min-height:38px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+.val{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
+select,input[type=text],textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:8px 12px}
+.play{width:100%;min-height:58px;font-size:19px;font-weight:700;background:var(--acc);color:var(--accInk);border-color:var(--acc);margin-top:6px}
+.play.on{background:transparent;color:var(--acc)}
+.timer{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;text-align:center;margin-top:8px;min-height:22px}
+.save{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:8px;margin-top:18px}
+@media(max-width:600px){.save{grid-template-columns:minmax(0,1fr)}}
+.save button{background:var(--ink);color:var(--bg);font-weight:650}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
+.chips button{min-height:38px;border-radius:99px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.item.cur{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.item .cat{font-size:13px;color:var(--mute)}
+.item .nm{font-weight:700;font-size:17px;overflow-wrap:anywhere}
+.item .meta{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.item .acts{display:flex;gap:6px;margin-top:6px}
+.item .acts button{flex:1;font-size:14px}
+.item .acts .go{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:650}
+.empty{color:var(--mute);padding:20px;border:1px dashed var(--line);border-radius:16px;text-align:center}
+.note{font-size:14px;color:var(--mute);margin-top:22px}
+details{margin-top:22px}summary{cursor:pointer;font-weight:650;min-height:44px;display:flex;align-items:center}
+textarea{min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.ioacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:flex;gap:12px;align-items:center;transition:transform .25s;z-index:9;max-width:92vw}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast button{min-height:34px;background:transparent;color:var(--bg);border-color:var(--bg)}
+.warn{font-size:14px;padding:10px 14px;border-radius:12px;background:var(--line);margin-bottom:16px}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Binaural Lab</h1>
+  <p class="sub">Two tones, one per ear. Your brain hears the difference as a slow pulse. Tune it, name it, keep it.</p>
+  <div class="warn">🎧 Headphones on, volume low. On speakers the effect disappears.</div>
+
+  <div class="top">
+    <div class="card">
+      <div class="fig"><canvas id="scope" aria-label="Left and right waves and the beat envelope"></canvas></div>
+      <div class="readout">
+        <span class="big" id="bigBeat">4.0</span><span class="unit">Hz beat</span>
+        <span class="band" id="band" data-verify="pending">Theta</span>
+      </div>
+      <div class="ears">
+        <span>Left <b class="lc" id="lf">198.0 Hz</b></span>
+        <span>Right <b class="rc" id="rf">202.0 Hz</b></span>
+        <span id="bandNote" data-verify="pending"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="lab">Beat frequency (Hz)</span>
+        <div class="step">
+          <button id="minus" aria-label="Decrease beat">−</button>
+          <input id="beat" type="number" inputmode="decimal" min="0.5" max="45" step="0.1" value="4" aria-label="Beat frequency in hertz">
+          <button id="plus" aria-label="Increase beat">+</button>
+        </div>
+        <div class="seg" id="stepSeg" role="group" aria-label="Step size">
+          <button data-s="0.1" aria-pressed="false">± 0.1</button>
+          <button data-s="0.5" aria-pressed="true">± 0.5</button>
+          <button data-s="1" aria-pressed="false">± 1</button>
+        </div>
+      </div>
+      <div class="row">
+        <label for="carrier">Carrier tone <span class="val" id="carrierV">200 Hz</span></label>
+        <input id="carrier" type="range" min="80" max="500" step="1" value="200">
+      </div>
+      <div class="row">
+        <label for="vol">Volume <span class="val" id="volV">30%</span></label>
+        <input id="vol" type="range" min="0" max="100" step="1" value="30">
+      </div>
+      <div class="row">
+        <label for="mins">Session timer</label>
+        <select id="mins">
+          <option value="0">Off — play until stopped</option>
+          <option value="5">5 min</option><option value="10">10 min</option>
+          <option value="15">15 min</option><option value="20" selected>20 min</option>
+          <option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option>
+        </select>
+      </div>
+      <button class="play" id="play">▶ Play</button>
+      <div class="timer" id="timer"></div>
+    </div>
+  </div>
+
+  <div class="save">
+    <input id="pName" type="text" maxlength="40" placeholder="Name this setting, e.g. Morning theta" aria-label="Preset name">
+    <select id="pCat" aria-label="Category"></select>
+    <button id="saveBtn">Save to library</button>
+  </div>
+
+  <h2 style="margin-top:30px">Your library</h2>
+  <div class="chips" id="chips"></div>
+  <div class="lib" id="lib"></div>
+  <p class="note" id="sampleNote">The starter presets are samples to get you going — overwrite or delete them freely.</p>
+
+  <details>
+    <summary>Move your library between devices</summary>
+    <p class="note" style="margin-top:4px">Copy the JSON on one device, paste it on another and press Merge.</p>
+    <textarea id="io" aria-label="Library JSON"></textarea>
+    <div class="ioacts">
+      <button id="copyBtn">Copy library</button>
+      <button id="mergeBtn">Merge pasted</button>
+    </div>
+  </details>
+
+  <p class="note" data-verify="pending">Band labels (delta &lt;4, theta 4–8, alpha 8–13, beta 13–30, gamma 30+) are common conventions. Research on binaural beats changing brain state is mixed [contested] — treat this as an experiment and notice what works for you. Not for use while driving. If you have epilepsy or a seizure history, check with a doctor first.</p>
+</div>
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="undoBtn" hidden>Undo</button></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const CATS=['Meditation','Focus','Narrow focus','Relax','Sleep','Energize','Custom'];
+const KEY='binaural.library.v1';
+const r1=x=>Math.round(x*10)/10;           // one-decimal rounding, avoids 4.1000000001
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SAMPLES=[
+ {name:'Theta drift',cat:'Meditation',beat:4,carrier:200,vol:30,mins:20},
+ {name:'Deep theta',cat:'Meditation',beat:6,carrier:180,vol:30,mins:30},
+ {name:'Alpha calm',cat:'Relax',beat:10,carrier:220,vol:30,mins:15},
+ {name:'SMR steady',cat:'Focus',beat:14,carrier:240,vol:25,mins:45},
+ {name:'Beta lock',cat:'Narrow focus',beat:18,carrier:250,vol:25,mins:30},
+ {name:'Gamma 40',cat:'Energize',beat:40,carrier:300,vol:20,mins:10},
+ {name:'Delta rest',cat:'Sleep',beat:2,carrier:150,vol:20,mins:30}
+];
+const S={beat:4,carrier:200,vol:30,mins:20,step:.5,playing:false,filter:'All',cur:null};
+let lib=[];
+const load=()=>{try{const v=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(v))return v}catch(e){}return null};
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(lib))}catch(e){}};
+lib=load()||SAMPLES.map((p,i)=>({...p,id:'s'+i,sample:true}));
+
+const bandOf=b=>b<4?['Delta','deep sleep range']:b<8?['Theta','meditative, drowsy range']:b<13?['Alpha','relaxed, calm-alert range']:b<30?['Beta','active thinking range']:['Gamma','high-arousal range'];
+
+/* ---------- audio ---------- */
+let ctx,oL,oR,master,endAt=0,tick;
+function freqs(){return[S.carrier-S.beat/2,S.carrier+S.beat/2]}
+function gainOf(){return (S.vol/100)*0.5}  // ceiling 0.5 of full scale
+function start(){
+  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){toast('Audio is not available in this browser');return}
+  ctx.resume&&ctx.resume();
+  const [fl,fr]=freqs();
+  master=ctx.createGain();master.gain.value=0;
+  const merger=ctx.createChannelMerger(2);
+  oL=ctx.createOscillator();oR=ctx.createOscillator();
+  oL.type=oR.type='sine';oL.frequency.value=fl;oR.frequency.value=fr;
+  oL.connect(merger,0,0);oR.connect(merger,0,1);merger.connect(master);master.connect(ctx.destination);
+  oL.start();oR.start();
+  master.gain.setTargetAtTime(gainOf(),ctx.currentTime,0.4);   // gentle fade in
+  S.playing=true;endAt=S.mins>0?Date.now()+S.mins*60000:0;
+  clearInterval(tick);tick=setInterval(timerTick,500);timerTick();
+  uiPlay();loop();
+}
+function stop(){
+  if(!S.playing)return;S.playing=false;clearInterval(tick);
+  const g=master,a=oL,b=oR;
+  g.gain.setTargetAtTime(0,ctx.currentTime,0.3);                // fade out
+  setTimeout(()=>{try{a.stop();b.stop();g.disconnect()}catch(e){}},1600);
+  $('timer').textContent='';uiPlay();draw();
+}
+function liveUpdate(){
+  if(!S.playing)return;const [fl,fr]=freqs(),t=ctx.currentTime;
+  oL.frequency.setTargetAtTime(fl,t,0.05);oR.frequency.setTargetAtTime(fr,t,0.05);
+  master.gain.setTargetAtTime(gainOf(),t,0.08);
+}
+function timerTick(){
+  if(!endAt){$('timer').textContent='Playing · no timer';return}
+  const left=Math.max(0,endAt-Date.now()),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);
+  $('timer').textContent=`${m}:${String(s).padStart(2,'0')} left · fades out at the end`;
+  if(left<=0)stop();
+}
+
+/* ---------- UI ---------- */
+function setBeat(v){S.beat=r1(clamp(Number(v)||0.5,0.5,45));S.cur=null;render();liveUpdate()}
+function render(){
+  $('beat').value=S.beat.toFixed(1);$('bigBeat').textContent=S.beat.toFixed(1);
+  const [fl,fr]=freqs();$('lf').textContent=fl.toFixed(1)+' Hz';$('rf').textContent=fr.toFixed(1)+' Hz';
+  const [b,n]=bandOf(S.beat);$('band').textContent=b;$('bandNote').textContent='· '+n;
+  $('carrier').value=S.carrier;$('carrierV').textContent=S.carrier+' Hz';
+  $('vol').value=S.vol;$('volV').textContent=S.vol+'%';$('mins').value=String(S.mins);
+  renderLib();if(!S.playing)draw();
+}
+function uiPlay(){const p=$('play');p.textContent=S.playing?'■ Stop':'▶ Play';p.classList.toggle('on',S.playing)}
+
+function renderChips(){
+  const present=['All',...CATS.filter(c=>lib.some(p=>p.cat===c))];
+  if(!present.includes(S.filter))S.filter='All';
+  $('chips').innerHTML=present.map(c=>`<button data-c="${esc(c)}" aria-pressed="${c===S.filter}">${esc(c)}${c==='All'?'':' · '+lib.filter(p=>p.cat===c).length}</button>`).join('');
+}
+function renderLib(){
+  renderChips();
+  const list=lib.filter(p=>S.filter==='All'||p.cat===S.filter)
+    .sort((a,b)=>CATS.indexOf(a.cat)-CATS.indexOf(b.cat)||a.beat-b.beat);
+  $('lib').innerHTML=list.length?list.map(p=>`<div class="item${p.id===S.cur?' cur':''}">
+    <span class="cat">${esc(p.cat)} · ${esc(bandOf(p.beat)[0])}</span>
+    <span class="nm">${esc(p.name)}</span>
+    <span class="meta">${Number(p.beat).toFixed(1)} Hz beat · ${Number(p.carrier)} Hz carrier · ${p.mins>0?Number(p.mins)+' min':'no timer'}</span>
+    <div class="acts"><button class="go" data-play="${esc(p.id)}">▶ Play</button><button data-load="${esc(p.id)}">Load</button><button data-del="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">✕</button></div>
+  </div>`).join(''):`<div class="empty">Nothing saved here yet. Tune a beat above, name it, and press Save.</div>`;
+  $('sampleNote').hidden=!lib.some(p=>p.sample);
+}
+function applyPreset(p){
+  Object.assign(S,{beat:r1(+p.beat),carrier:+p.carrier,vol:+p.vol,mins:+p.mins,cur:p.id});
+  $('pName').value=p.name;$('pCat').value=p.cat;render();liveUpdate();
+}
+
+let toastT,undoFn=null;
+function toast(msg,undo){
+  $('toastMsg').textContent=msg;undoFn=undo||null;$('undoBtn').hidden=!undo;
+  $('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),undo?5000:2200);
+}
+
+/* ---------- scope drawing ---------- */
+const cv=$('scope');let raf=0,t0=performance.now(),frozen=0;
+const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim()||'#888';
+function draw(now){
+  const W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
+  const dpr=window.devicePixelRatio||1;if(cv.width!==W*dpr){cv.width=W*dpr;cv.height=H*dpr}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  const t=S.playing?(now-t0)/1000:frozen;if(S.playing)frozen=t;
+  const cL=css('--l'),cR=css('--r'),mute=css('--mute'),line=css('--line');
+  const lanes=[H*.17,H*.40,H*.76],amp=H*.09,cyc=6;
+  g.font='12px system-ui';g.fillStyle=mute;
+  g.fillText('left ear',8,14);g.fillText('right ear',8,H*.40-amp-6);g.fillText('what you hear: the beat, over 1 second',8,H*.58);
+  const wave=(y,col,ph)=>{g.beginPath();for(let x=0;x<=W;x+=2){const v=Math.sin(2*Math.PI*cyc*x/W+ph);x?g.lineTo(x,y-v*amp):g.moveTo(x,y-v*amp)}g.strokeStyle=col;g.lineWidth=2.2;g.stroke()};
+  const base=-2*Math.PI*1.2*t;                      // slow visual travel
+  wave(lanes[0],cL,base);
+  wave(lanes[1],cR,base+2*Math.PI*S.beat*t);        // R slips ahead of L by `beat` cycles per second
+  // envelope |cos(pi*beat*x)| across a 1 s window
+  const y0=H*.94,eh=H*.30;
+  g.strokeStyle=line;g.lineWidth=1;g.beginPath();g.moveTo(0,y0);g.lineTo(W,y0);g.stroke();
+  const grad=g.createLinearGradient(0,0,W,0);grad.addColorStop(0,cL);grad.addColorStop(1,cR);
+  g.beginPath();g.moveTo(0,y0);
+  const n=Math.max(W,S.beat*40);
+  for(let i=0;i<=n;i++){const x=i/n,e=Math.abs(Math.cos(Math.PI*S.beat*(x-t)));g.lineTo(x*W,y0-e*eh)}
+  g.lineTo(W,y0);g.closePath();g.globalAlpha=.35;g.fillStyle=grad;g.fill();g.globalAlpha=1;g.strokeStyle=grad;g.lineWidth=1.5;g.stroke();
+  g.fillStyle=mute;g.fillText('0 s',4,y0-4);g.fillText('1 s',W-22,y0-4);
+  // pulse dot at the real beat rate
+  const p=Math.abs(Math.cos(Math.PI*S.beat*t));
+  g.beginPath();g.arc(W-24,22,6+p*8,0,7);g.fillStyle=cL;g.globalAlpha=.25+p*.6;g.fill();g.globalAlpha=1;
+}
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function loop(){cancelAnimationFrame(raf);const f=n=>{draw(n);if(S.playing&&!reduce)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f)}
+const ro=new ResizeObserver(()=>draw(performance.now()));ro.observe(cv);
+
+/* ---------- events ---------- */
+$('pCat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
+$('minus').onclick=()=>setBeat(S.beat-S.step);
+$('plus').onclick=()=>setBeat(S.beat+S.step);
+$('beat').onchange=e=>setBeat(e.target.value);
+$('stepSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.step=+b.dataset.s;
+  for(const x of $('stepSeg').children)x.setAttribute('aria-pressed',x===b)};
+$('carrier').oninput=e=>{S.carrier=+e.target.value;S.cur=null;render();liveUpdate()};
+$('vol').oninput=e=>{S.vol=+e.target.value;$('volV').textContent=S.vol+'%';liveUpdate()};
+$('mins').onchange=e=>{S.mins=+e.target.value;if(S.playing){endAt=S.mins>0?Date.now()+S.mins*60000:0;timerTick()}};
+$('play').onclick=()=>S.playing?stop():start();
+$('saveBtn').onclick=()=>{
+  const name=$('pName').value.trim(),cat=$('pCat').value;
+  if(!name){$('pName').focus();toast('Give it a name first');return}
+  const ex=lib.find(p=>p.name.toLowerCase()===name.toLowerCase()&&p.cat===cat);
+  const data={name,cat,beat:S.beat,carrier:S.carrier,vol:S.vol,mins:S.mins};
+  if(ex){Object.assign(ex,data);delete ex.sample;S.cur=ex.id;toast(`Updated “${name}”`)}
+  else{const id='p'+Date.now().toString(36);lib.push({...data,id});S.cur=id;toast(`Saved “${name}” to ${cat}`)}
+  S.filter=cat;persist();renderLib();
+};
+$('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.filter=b.dataset.c;renderLib()};
+$('lib').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const id=b.dataset.play||b.dataset.load||b.dataset.del,p=lib.find(x=>x.id===id);if(!p)return;
+  if(b.dataset.del){const i=lib.indexOf(p);lib.splice(i,1);persist();renderLib();
+    toast(`Deleted “${p.name}”`,()=>{lib.splice(i,0,p);persist();renderLib()});return}
+  applyPreset(p);
+  if(b.dataset.play&&!S.playing)start();
+};
+$('undoBtn').onclick=()=>{if(undoFn)undoFn();undoFn=null;$('toast').classList.remove('show')};
+$('copyBtn').onclick=async()=>{const txt=JSON.stringify(lib.map(({sample,...p})=>p),null,1);$('io').value=txt;
+  try{await navigator.clipboard.writeText(txt);toast('Library copied')}catch(e){$('io').select();toast('Text selected — copy it manually')}};
+$('mergeBtn').onclick=()=>{
+  let arr;try{arr=JSON.parse($('io').value)}catch(e){toast('That is not valid library JSON');return}
+  if(!Array.isArray(arr)){toast('Expected a list of presets');return}
+  let n=0;for(const q of arr){
+    if(!q||typeof q.name!=='string')continue;
+    const p={name:q.name.slice(0,40),cat:CATS.includes(q.cat)?q.cat:'Custom',beat:r1(clamp(+q.beat||4,.5,45)),
+      carrier:clamp(Math.round(+q.carrier||200),80,500),vol:clamp(Math.round(+q.vol||30),0,100),mins:clamp(Math.round(+q.mins||0),0,60)};
+    const ex=lib.find(x=>x.name.toLowerCase()===p.name.toLowerCase()&&x.cat===p.cat);
+    if(ex)Object.assign(ex,p);else lib.push({...p,id:'p'+Date.now().toString(36)+n});n++}
+  persist();renderLib();toast(`Merged ${n} preset${n===1?'':'s'}`);
+};
+document.addEventListener('visibilitychange',()=>{if(S.playing&&ctx&&ctx.state==='suspended')ctx.resume()});
+render();
+}
+</script>
+</body>
 </html>
