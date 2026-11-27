@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<!--
+================================================================
+  Date created : 2026-11-27
+  Tool         : Claude Opus 5.5 (claude.ai)
+  Prompt used  :
+    "Create a binaural 4hz frequency generator with volume control and
+     binaural frequency stepper and save with custom name for replaying.
+     sort of library of frequency for different purposes like mediation
+     category, focus, narrow focus, let's experiment with this."
+    (Reference: screenshot of a binaural/noise/tones app with category
+     rows — Focus, Sleep, Relax, Meditate, Energize, etc.)
+
+  README.md
+  ---------
+  # Binaural Lab
+  A single-file, offline-first binaural beat generator.
+  - Two pure sine tones, one per ear (L = carrier − beat/2, R = carrier + beat/2).
+    The difference between them is the "beat" (default 4 Hz, theta band).
+  - Beat stepper with selectable step size (0.1 / 0.5 / 1 Hz), carrier slider,
+    volume with a capped safe ceiling, session timer with fade-out.
+  - Save any setting under a custom name and category (Meditation, Focus,
+    Narrow focus, Relax, Sleep, Energize, Custom) into a personal library
+    kept in localStorage; replay with one tap; delete with undo.
+  - Export / import the library as JSON (copy + paste) to move it between devices.
+  - Live picture: L and R waves drifting in phase, and the beat envelope over 1 s.
+  Headphones are required — on speakers both tones mix in the air and the
+  effect is lost. Evidence for brainwave "entrainment" is mixed [contested];
+  treat the band labels as conventions, not promises.
+
+  REVISIONS
+  - 2026-11-27  v1  first build
+================================================================
+-->
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Binaural Lab</title>
+<style>
+/*
+VOICE: quiet, instrument-like, night-time — a tool you use with eyes half closed.
+IDEA: a two-channel tuning instrument / oscilloscope, like a sound engineer's phase scope.
+PICTURE: live scope — L wave, R wave drifting against it, and the beat envelope pulsing at the real beat rate.
+COLOUR and TYPE: deep ink ground, seafoam for left ear, coral for right ear; system sans, large tabular numerals.
+LAYOUT: scope + big beat readout first, controls in one calm column, library below grouped by category chips.
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f2ee,#11121a);--card:light-dark(#ffffff,#1b1d29);--line:light-dark(#dcdad2,#2b2e3e);
+--ink:light-dark(#15161d,#eceaf2);--mute:light-dark(#5d5f6b,#9a9cad);
+--l:light-dark(#0c8a72,#7fe0c4);--r:light-dark(#cf4f3a,#ff8f7d);--acc:light-dark(#0c8a72,#7fe0c4);--accInk:light-dark(#fff,#0d1a16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:clamp(18px,4vw,48px) max(4vw,14px)}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0 0 4px;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px}
+.sub{color:var(--mute);margin:0 0 20px;font-size:15px}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.fig{position:relative;min-height:300px;border-radius:14px;overflow:hidden}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.readout{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:12px}
+.big{font-size:clamp(48px,9vw,76px);font-weight:750;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.unit{font-size:20px;color:var(--mute)}
+.band{display:inline-block;padding:4px 12px;border-radius:99px;background:var(--line);font-weight:600;font-size:14px}
+.ears{display:flex;gap:18px;flex-wrap:wrap;font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;margin-top:8px}
+.ears b{font-weight:650}.ears .lc{color:var(--l)}.ears .rc{color:var(--r)}
+.row{margin:14px 0}
+label,.lab{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
+.step{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px}
+button,input,select,textarea{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);cursor:pointer;padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.step button{font-size:24px;font-weight:600}
+.step input{text-align:center;font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-height:44px}
+.seg{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.seg button{flex:1;min-width:64px}
+.seg button.on{background:var(--acc);color:var(--accInk);border-color:transparent}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.play{width:100%;background:var(--acc);color:var(--accInk);border-color:transparent;font-weight:700;font-size:18px;min-height:52px}
+.play.on{background:var(--r);color:#fff}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chips button{border-radius:99px;padding:6px 14px;min-height:36px;font-size:14px}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:transparent}
+.lib{display:grid;gap:8px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.item .nm{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .meta{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.item .acts{display:flex;gap:6px}
+.item button{min-height:36px;padding:0 10px;font-size:14px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(120%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;display:flex;gap:12px;align-items:center;transition:transform .25s;z-index:9;max-width:90vw}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast button{min-height:36px;background:transparent;color:inherit;border-color:currentColor}
+.io{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+textarea{width:100%;min-height:90px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:10px;resize:vertical}
+.foot{color:var(--mute);font-size:13px;margin-top:28px;line-height:1.6}
+.foot a{color:var(--acc)}
+.theme{position:absolute;top:14px;right:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<button class="theme" id="themeBtn" aria-label="Toggle theme">◐</button>
+<h1>Binaural Lab</h1>
+<p class="sub">Two pure tones, one in each ear. The difference between them is the beat. Headphones required.</p>
+<div class="top">
+<div class="card">
+<div class="fig" id="fig"><canvas id="cv"></canvas></div>
+<div class="readout"><span class="big" id="beatOut">4.0</span><span class="unit">Hz</span><span class="band" id="band">theta</span></div>
+<div class="ears"><span class="lc">L <b id="lHz">198.0</b> Hz</span><span class="rc">R <b id="rHz">202.0</b> Hz</span><span>carrier <b id="cHz">200</b></span></div>
+</div>
+<div class="card">
+<div class="row">
+<label for="beat">Beat frequency</label>
+<div class="step"><button id="dn" aria-label="Decrease">−</button><input id="beat" inputmode="decimal" value="4.0"><button id="up" aria-label="Increase">+</button></div>
+<div class="seg" id="steps"><button data-s="0.1">0.1</button><button data-s="0.5" class="on">0.5</button><button data-s="1">1 Hz</button></div>
+</div>
+<div class="row"><label for="carrier">Carrier <span id="cLab">200</span> Hz</label><input type="range" id="carrier" min="80" max="500" value="200"></div>
+<div class="row"><label for="vol">Volume <span id="vLab">30</span>%</label><input type="range" id="vol" min="0" max="100" value="30"></div>
+<div class="two">
+<div class="row"><label for="mins">Session (min, 0 = open)</label><input type="range" id="mins" min="0" max="60" value="0"><span id="mLab" style="color:var(--mute);font-size:13px">open</span></div>
+<div class="row" style="align-self:end"><button class="play" id="play">Play</button></div>
+</div>
+<div class="row" id="timer" hidden style="color:var(--mute);font-variant-numeric:tabular-nums"></div>
+</div>
+</div>
+<h2 style="margin-top:28px">Library</h2>
+<div class="chips" id="chips"></div>
+<div class="lib" id="lib"></div>
+<div class="card" style="margin-top:14px">
+<div class="two">
+<div><label for="pName">Name</label><input id="pName" placeholder="e.g. evening wind-down" maxlength="40" style="width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 12px"></div>
+<div><label for="pCat">Category</label><select id="pCat" style="width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 10px"></select></div>
+</div>
+<button id="saveBtn" style="margin-top:12px;width:100%">Save current settings</button>
+<details style="margin-top:16px"><summary style="cursor:pointer;color:var(--mute)">Export / import library (JSON)</summary>
+<textarea id="io" placeholder="Paste a library JSON here to merge it in"></textarea>
+<div class="io"><button id="copyBtn">Copy library</button><button id="mergeBtn">Merge into library</button></div>
+</details>
+</div>
+<p class="foot">Headphones are required. On speakers the two tones mix in the air and the binaural effect is lost. Evidence that listening to these beats changes brainwave patterns in a useful way is mixed and contested; the band names (delta, theta, alpha, beta, gamma) are conventional labels, not promises. Keep volume comfortable. Created 2026-11-27.</p>
+</div>
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="undoBtn" hidden>Undo</button></div>
+<script>
+const $=id=>document.getElementById(id);
+const CATS=['Meditation','Focus','Narrow focus','Relax','Sleep','Energize','Custom'];
+const BANDS=[[0,4,'delta'],[4,8,'theta'],[8,13,'alpha'],[13,30,'beta'],[30,1e9,'gamma']];
+const bandOf=hz=>BANDS.find(([a,b])=>hz>=a&&hz<b)[2];
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+const r1=n=>Math.round(n*10)/10;
+let lib=[],S={beat:4,carrier:200,vol:30,mins:0,step:0.5,filter:'All',cur:null,playing:false};
+try{lib=JSON.parse(localStorage.getItem('binalib')||'[]')}catch(e){}
+let ctx,ol,or,gl,gr,master,endAt=0,fadeAt=0,anim,undoFn;
+function persist(){localStorage.setItem('binalib',JSON.stringify(lib))}
+function applyPreset(p){S.beat=p.beat;S.carrier=p.carrier;S.vol=p.vol;S.mins=p.mins;S.cur=p.id;$('beat').value=S.beat.toFixed(1);$('carrier').value=S.carrier;$('vol').value=S.vol;$('mins').value=S.mins;if(S.playing)syncOsc();render()}
+function render(){
+  $('beatOut').textContent=S.beat.toFixed(1);$('band').textContent=bandOf(S.beat);
+  const half=S.beat/2;$('lHz').textContent=(S.carrier-half).toFixed(1);$('rHz').textContent=(S.carrier+half).toFixed(1);$('cHz').textContent=S.carrier;
+  $('cLab').textContent=S.carrier;$('vLab').textContent=S.vol;
+  $('mLab').textContent=S.mins?S.mins+' min':'open';
+  $('pCat').innerHTML=CATS.map(c=>`<option${c===($('pCat').value||'Meditation')?' selected':''}>${c}</option>`).join('');
+  const chips=['All',...CATS];$('chips').innerHTML=chips.map(c=>`<button data-c="${c}" class="${S.filter===c?'on':''}">${c}</button>`).join('');
+  const shown=lib.filter(p=>S.filter==='All'||p.cat===S.filter);
+  $('lib').innerHTML=shown.length?shown.map(p=>`<div class="item"><div><div class="nm">${p.name}</div><div class="meta">${p.cat} · ${p.beat.toFixed(1)} Hz · ${p.carrier} Hz · ${p.vol}%</div></div><div class="acts"><button data-play="${p.id}">Play</button><button data-load="${p.id}">Load</button><button data-del="${p.id}">Del</button></div></div>`).join(''):'<p style="color:var(--mute);margin:0">Nothing here yet. Set a beat and save it.</p>';
+}
+function ensure(){
+  if(ctx)return;ctx=new (window.AudioContext||window.webkitAudioContext)();
+  master=ctx.createGain();master.connect(ctx.destination);master.gain.value=0;
+  ol=ctx.createOscillator();or=ctx.createOscillator();ol.type=or.type='sine';
+  gl=ctx.createGain();gr=ctx.createGain();gl.gain.value=gr.gain.value=1;
+  const sp=ctx.createStereoPanner?ctx.createStereoPanner():null;
+  ol.connect(gl);or.connect(gr);
+  if(sp){const sr=ctx.createStereoPanner();gl.connect(sp);gr.connect(sr);sp.pan.value=-1;sr.pan.value=1;sp.connect(master);sr.connect(master)}
+  else{gl.connect(master);gr.connect(master)}
+  ol.start();or.start();
+}
+function syncOsc(){if(!ctx)return;ol.frequency.setTargetAtTime(S.carrier-S.beat/2,ctx.currentTime,.02);or.frequency.setTargetAtTime(S.carrier+S.beat/2,ctx.currentTime,.02)}
+function start(){
+  ensure();if(ctx.state==='suspended')ctx.resume();
+  syncOsc();S.playing=true;$('play').textContent='Stop';$('play').classList.add('on');
+  master.gain.setTargetAtTime(S.vol/100*.4,ctx.currentTime,.05);
+  endAt=S.mins>0?Date.now()+S.mins*60000:0;fadeAt=0;
+  if(anim)cancelAnimationFrame(anim);loop();
+}
+function stop(){
+  S.playing=false;$('play').textContent='Play';$('play').classList.remove('on');
+  if(master)master.gain.setTargetAtTime(0,ctx.currentTime,.08);
+  if(anim)cancelAnimationFrame(anim);$('timer').hidden=true;
+}
+function loop(){
+  if(!S.playing)return;
+  if(endAt&&Date.now()>endAt){stop();return}
+  if(endAt&&Date.now()>endAt-8000&&!fadeAt){fadeAt=1;master.gain.setTargetAtTime(0,ctx.currentTime,2)}
+  const rem=endAt?Math.max(0,endAt-Date.now()):0;
+  $('timer').hidden=!endAt;$('timer').textContent=endAt?`ends in ${Math.ceil(rem/1000)}s`:'';
+  draw();anim=requestAnimationFrame(loop);
+}
+function draw(){
+  const cv=$('cv'),dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  const t=performance.now()/1000,half=S.beat/2,fl=S.carrier-half,fr=S.carrier+half;
+  const mid=h*.42,amp=h*.16;
+  g.lineWidth=2;
+  g.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--l').trim()||'#0c8a72';
+  g.beginPath();for(let x=0;x<=w;x+=2){const y=mid+Math.sin(2*Math.PI*fl*t*0.02+x*0.04)*amp;x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+  g.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--r').trim()||'#cf4f3a';
+  g.beginPath();for(let x=0;x<=w;x+=2){const y=mid+Math.sin(2*Math.PI*fr*t*0.02+x*0.04)*amp;x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+  const env=mid+h*.28,ea=h*.08;
+  g.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()||'#15161d';
+  g.globalAlpha=.55;g.beginPath();for(let x=0;x<=w;x+=2){const y=env+Math.sin(2*Math.PI*S.beat*t+x*0.02)*ea*Math.sin(x/w*Math.PI);x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();g.globalAlpha=1;
+}
+function toast(msg,undo){$('toastMsg').textContent=msg;$('undoBtn').hidden=!undo;undoFn=undo||null;$('toast').classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>$('toast').classList.remove('show'),undo?6000:2200)}
+$('themeBtn').onclick=()=>{const r=document.documentElement,cur=r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');r.dataset.theme=cur==='dark'?'light':'dark'};
+$('dn').onclick=()=>{S.beat=r1(clamp(S.beat-S.step,.5,45));$('beat').value=S.beat.toFixed(1);if(S.playing)syncOsc();render()};
+$('up').onclick=()=>{S.beat=r1(clamp(S.beat+S.step,.5,45));$('beat').value=S.beat.toFixed(1);if(S.playing)syncOsc();render()};
+$('beat').onchange=e=>{S.beat=r1(clamp(+e.target.value||4,.5,45));e.target.value=S.beat.toFixed(1);if(S.playing)syncOsc();render()};
+$('steps').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.step=+b.dataset.s;[...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b))};
+$('carrier').oninput=e=>{S.carrier=+e.target.value;if(S.playing)syncOsc();render()};
+$('vol').oninput=e=>{S.vol=+e.target.value;if(master&&S.playing)master.gain.setTargetAtTime(S.vol/100*.4,ctx.currentTime,.05);render()};
+$('mins').onchange=e=>{S.mins=+e.target.value;if(S.playing){endAt=S.mins>0?Date.now()+S.mins*60000:0;timerTick()}};
+$('play').onclick=()=>S.playing?stop():start();
+$('saveBtn').onclick=()=>{
+  const name=$('pName').value.trim(),cat=$('pCat').value;
+  if(!name){$('pName').focus();toast('Give it a name first');return}
+  const ex=lib.find(p=>p.name.toLowerCase()===name.toLowerCase()&&p.cat===cat);
+  const data={name,cat,beat:S.beat,carrier:S.carrier,vol:S.vol,mins:S.mins};
+  if(ex){Object.assign(ex,data);delete ex.sample;S.cur=ex.id;toast(`Updated “${name}”`)}
+  else{const id='p'+Date.now().toString(36);lib.push({...data,id});S.cur=id;toast(`Saved “${name}” to ${cat}`)}
+  S.filter=cat;persist();renderLib();
+};
+$('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.filter=b.dataset.c;renderLib()};
+$('lib').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const id=b.dataset.play||b.dataset.load||b.dataset.del,p=lib.find(x=>x.id===id);if(!p)return;
+  if(b.dataset.del){const i=lib.indexOf(p);lib.splice(i,1);persist();renderLib();
+    toast(`Deleted “${p.name}”`,()=>{lib.splice(i,0,p);persist();renderLib()});return}
+  applyPreset(p);
+  if(b.dataset.play&&!S.playing)start();
+};
+$('undoBtn').onclick=()=>{if(undoFn)undoFn();undoFn=null;$('toast').classList.remove('show')};
+$('copyBtn').onclick=async()=>{const txt=JSON.stringify(lib.map(({sample,...p})=>p),null,1);$('io').value=txt;
+  try{await navigator.clipboard.writeText(txt);toast('Library copied')}catch(e){$('io').select();toast('Text selected — copy it manually')}};
+$('mergeBtn').onclick=()=>{
+  let arr;try{arr=JSON.parse($('io').value)}catch(e){toast('That is not valid library JSON');return}
+  if(!Array.isArray(arr)){toast('Expected a list of presets');return}
+  let n=0;for(const q of arr){
+    if(!q||typeof q.name!=='string')continue;
+    const p={name:q.name.slice(0,40),cat:CATS.includes(q.cat)?q.cat:'Custom',beat:r1(clamp(+q.beat||4,.5,45)),
+      carrier:clamp(Math.round(+q.carrier||200),80,500),vol:clamp(Math.round(+q.vol||30),0,100),mins:clamp(Math.round(+q.mins||0),0,60)};
+    const ex=lib.find(x=>x.name.toLowerCase()===p.name.toLowerCase()&&x.cat===p.cat);
+    if(ex)Object.assign(ex,p);else lib.push({...p,id:'p'+Date.now().toString(36)+n});n++}
+  persist();renderLib();toast(`Merged ${n} preset${n===1?'':'s'}`);
+};
+document.addEventListener('visibilitychange',()=>{if(S.playing&&ctx&&ctx.state==='suspended')ctx.resume()});
+render();
+}
+</script>
+</body>
+</html>
