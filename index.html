@@ -1,35 +1,48 @@
 <!DOCTYPE html>
 <!--
 ================================================================
-  Date created : 2026-11-27
-  Tool         : Claude Opus 5.5 (claude.ai)
+  Date created : 2026-11-27  (v2: 2026-11-28)
+  Tool         : Claude Opus 5.5 (claude.ai) — v2 merges ideas from a
+                 Gemini build of the same prompt (layout, preset list,
+                 noise layer, favourites, mini-player)
   Prompt used  :
-    "Create a binaural 4hz frequency generator with volume control and
-     binaural frequency stepper and save with custom name for replaying.
-     sort of library of frequency for different purposes like mediation
-     category, focus, narrow focus, let's experiment with this."
-    (Reference: screenshot of a binaural/noise/tones app with category
-     rows — Focus, Sleep, Relax, Meditate, Energize, etc.)
+    v1: "Create a binaural 4hz frequency generator with volume control and
+         binaural frequency stepper and save with custom name for replaying.
+         sort of library of frequency for different purposes like mediation
+         category, focus, narrow focus, let's experiment with this."
+         (Reference: screenshot of a binaural/noise/tones app with category rows.)
+    v2: "lets see how it comes up." — go-ahead for the proposed v2: Gemini's
+         layout and presets + typed beat entry, true-scale beat envelope,
+         44px targets, evidence caveats, repo header/README, and a simulated
+         EEG "brain view" (layered band waves + beat steering) ready for a
+         Muse headband later.
 
   README.md
   ---------
   # Binaural Lab
-  A single-file, offline-first binaural beat generator.
-  - Two pure sine tones, one per ear (L = carrier − beat/2, R = carrier + beat/2).
-    The difference between them is the "beat" (default 4 Hz, theta band).
-  - Beat stepper with selectable step size (0.1 / 0.5 / 1 Hz), carrier slider,
-    volume with a capped safe ceiling, session timer with fade-out.
-  - Save any setting under a custom name and category (Meditation, Focus,
-    Narrow focus, Relax, Sleep, Energize, Custom) into a personal library
-    kept in localStorage; replay with one tap; delete with undo.
-  - Export / import the library as JSON (copy + paste) to move it between devices.
-  - Live picture: L and R waves drifting in phase, and the beat envelope over 1 s.
-  Headphones are required — on speakers both tones mix in the air and the
-  effect is lost. Evidence for brainwave "entrainment" is mixed [contested];
-  treat the band labels as conventions, not promises.
+  Single-file, offline-first binaural beat generator with a personal library
+  and a simulated "brain view". No frameworks, no CDN.
+  - L = carrier − beat/2, R = carrier + beat/2. Beat 0.5–50 Hz, 2-decimal
+    precision (7.83 Hz works). Stepper ±0.1/0.5/1/5, typed entry, slider.
+  - Carrier, volume (perceptual curve, capped), mute, pink/brown noise layer
+    (crossfaded loop), session timer with 3 s fade.
+  - Library: 18 starter presets in 8 categories + your saved ones, favourites,
+    filter chips, delete with Undo. localStorage. Export/import JSON (file or
+    copy/paste); also imports Gemini "Binaural Studio" backups and v1 data.
+  - Brain view (SIMULATED): five band layers (delta→gamma) plus raw sum,
+    band-share meters, blink artifacts, and optional steering that walks the
+    beat toward a target band every 10 s. Built so a real Muse (Web Bluetooth)
+    can replace the simulated source later.
+  Evidence that binaural beats shift brainwaves is mixed [contested].
 
   REVISIONS
   - 2026-11-27  v1  first build
+  - 2026-11-28  v2  merged Gemini layout/presets; noise layer; favourites;
+                    mini-player; 2-decimal beats; simulated EEG + steering;
+                    canvas colours now resolved via a probe element (v1 passed
+                    unresolved light-dark() values to canvas); audio nodes are
+                    always torn down before a restart (fixes a leak seen in the
+                    Gemini build); noise loop crossfaded.
 ================================================================
 -->
 <html lang="en-IN">
@@ -39,340 +52,696 @@
 <title>Binaural Lab</title>
 <style>
 /*
-VOICE: quiet, instrument-like, night-time — a tool you use with eyes half closed.
-IDEA: a two-channel tuning instrument / oscilloscope, like a sound engineer's phase scope.
-PICTURE: live scope — L wave, R wave drifting against it, and the beat envelope pulsing at the real beat rate.
-COLOUR and TYPE: deep ink ground, seafoam for left ear, coral for right ear; system sans, large tabular numerals.
-LAYOUT: scope + big beat readout first, controls in one calm column, library below grouped by category chips.
+VOICE: quiet night-time instrument; calm, exact, honest about what is simulated.
+IDEA: a two-channel sound lab bench with a scope and an EEG strip-chart beside it.
+PICTURE: live beat scope (L, R, true 1 s envelope) and stacked brain-band layers.
+COLOUR and TYPE: near-black ground, warm off-white, teal left / violet right, band colours; system sans, tabular numerals.
+LAYOUT: studio card, brain view card, library grid of emblem cards; one column under 640px.
 */
 :root{color-scheme:light dark;
---bg:light-dark(#f3f2ee,#11121a);--card:light-dark(#ffffff,#1b1d29);--line:light-dark(#dcdad2,#2b2e3e);
---ink:light-dark(#15161d,#eceaf2);--mute:light-dark(#5d5f6b,#9a9cad);
---l:light-dark(#0c8a72,#7fe0c4);--r:light-dark(#cf4f3a,#ff8f7d);--acc:light-dark(#0c8a72,#7fe0c4);--accInk:light-dark(#fff,#0d1a16)}
+--bg:light-dark(#f4f3ef,#09090b);--el:light-dark(#efeee8,#111115);--card:light-dark(#ffffff,#141418);
+--line:light-dark(#dedcd4,#26262d);--line2:light-dark(#c8c5bb,#383842);
+--ink:light-dark(#15151a,#f5f5f7);--ink2:light-dark(#4b4c56,#b4b4bd);--mute:light-dark(#64656e,#8d8d97);
+--warm:light-dark(#7a6428,#eee8dc);--pill:light-dark(#15151a,#eee8dc);--pillInk:light-dark(#ffffff,#09090b);
+--teal:light-dark(#0b7f6b,#5eead4);--vio:light-dark(#6a4bd0,#c4b5fd);--rose:light-dark(#c2364f,#fb7185);
+--amber:light-dark(#9a6200,#fcd34d);--blue:light-dark(#215fc4,#93c5fd);--mint:light-dark(#157a50,#a7f3d0)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
-.wrap{max-width:1100px;margin:0 auto;padding:clamp(18px,4vw,48px) max(4vw,14px)}
-h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0 0 4px;text-wrap:balance}
-h2{font-size:20px;margin:0 0 12px}
-.sub{color:var(--mute);margin:0 0 20px;font-size:15px}
-.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
-@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
-.fig{position:relative;min-height:300px;border-radius:14px;overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.wrap{max-width:1120px;margin:0 auto;padding:16px max(4vw,14px) 48px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:999px;min-height:44px;padding:0 14px}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+h1,h2,h3{margin:0;line-height:1.15}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.brand{display:flex;gap:10px;align-items:center}.brand svg{flex:none}.brand b{display:block;font-size:17px}.brand span{font-size:13px;color:var(--mute)}
+.hp{font-size:13px;color:var(--ink2);border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:clamp(14px,3vw,24px);margin-bottom:22px}
+.shead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.sname{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:clamp(22px,4vw,30px)}h2{font-size:20px}
+.badge{--bc:var(--teal);color:var(--bc);border:1px solid var(--bc);border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap}
+.solid{background:var(--pill);color:var(--pillInk);border-color:var(--pill);font-weight:650}
+.fig{position:relative;border-radius:16px;background:var(--el);border:1px solid var(--line);overflow:hidden}
 .fig>canvas{position:absolute;inset:0;width:100%;height:100%}
-.readout{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:12px}
-.big{font-size:clamp(48px,9vw,76px);font-weight:750;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.unit{font-size:20px;color:var(--mute)}
-.band{display:inline-block;padding:4px 12px;border-radius:99px;background:var(--line);font-weight:600;font-size:14px}
-.ears{display:flex;gap:18px;flex-wrap:wrap;font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;margin-top:8px}
-.ears b{font-weight:650}.ears .lc{color:var(--l)}.ears .rc{color:var(--r)}
-.row{margin:14px 0}
-label,.lab{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
-.step{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px}
-button,input,select,textarea{font:inherit;font-size:16px;color:var(--ink)}
-button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);cursor:pointer;padding:0 14px}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.step button{font-size:24px;font-weight:600}
-.step input{text-align:center;font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-height:44px}
-.seg{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.seg button{flex:1;min-height:38px;font-size:14px}
-.seg button[aria-pressed=true]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
-input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
-.val{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
-select,input[type=text],textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:8px 12px}
-.play{width:100%;min-height:58px;font-size:19px;font-weight:700;background:var(--acc);color:var(--accInk);border-color:var(--acc);margin-top:6px}
-.play.on{background:transparent;color:var(--acc)}
-.timer{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;text-align:center;margin-top:8px;min-height:22px}
-.save{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:8px;margin-top:18px}
-@media(max-width:600px){.save{grid-template-columns:minmax(0,1fr)}}
-.save button{background:var(--ink);color:var(--bg);font-weight:650}
-.chips{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
-.chips button{min-height:38px;border-radius:99px;font-size:14px}
-.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
-.item{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px}
-.item.cur{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
-.item .cat{font-size:13px;color:var(--mute)}
-.item .nm{font-weight:700;font-size:17px;overflow-wrap:anywhere}
-.item .meta{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
-.item .acts{display:flex;gap:6px;margin-top:6px}
-.item .acts button{flex:1;font-size:14px}
-.item .acts .go{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:650}
-.empty{color:var(--mute);padding:20px;border:1px dashed var(--line);border-radius:16px;text-align:center}
-.note{font-size:14px;color:var(--mute);margin-top:22px}
-details{margin-top:22px}summary{cursor:pointer;font-weight:650;min-height:44px;display:flex;align-items:center}
-textarea{min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
-.ioacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:flex;gap:12px;align-items:center;transition:transform .25s;z-index:9;max-width:92vw}
-.toast.show{transform:translateX(-50%) translateY(0)}
-.toast button{min-height:34px;background:transparent;color:var(--bg);border-color:var(--bg)}
-.warn{font-size:14px;padding:10px 14px;border-radius:12px;background:var(--line);margin-bottom:16px}
-@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.scope{height:200px}
+.ears{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--ink2);margin:10px 0 18px;font-variant-numeric:tabular-nums}.ears b{color:var(--ink);font-weight:650;white-space:nowrap}
+.sw{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.deck{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;margin-bottom:16px}
+@media(max-width:640px){.deck{grid-template-columns:minmax(0,1fr)}.deck>.pbtn{justify-self:center}}
+.pbtn{width:72px;height:72px;padding:0;border-radius:50%;background:var(--ink);color:var(--bg);border:0;display:inline-grid;place-items:center;flex:none;position:relative}
+.pbtn.sm{width:44px;height:44px}
+.pbtn.on::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--teal);animation:ring 2s infinite}
+@keyframes ring{from{transform:scale(.95);opacity:.8}to{transform:scale(1.25);opacity:0}}
+.box{background:var(--el);border:1px solid var(--line);border-radius:16px;padding:14px}
+.rowh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.lab{font-size:13px;color:var(--mute);font-weight:600}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{padding:0 12px;font-size:14px}
+.seg button[aria-pressed=true],.chips button[aria-pressed=true]{background:var(--pill);color:var(--pillInk);border-color:var(--pill);font-weight:650}
+.step{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:10px;align-items:center;margin-bottom:8px}
+.step>button{height:52px;font-size:24px;padding:0}
+.bigIn{display:flex;align-items:baseline;justify-content:center;gap:6px}
+.bigIn input{width:100%;max-width:190px;text-align:center;font-size:clamp(34px,7vw,44px);font-weight:750;border:0;border-bottom:1px dashed var(--line2);background:transparent;font-variant-numeric:tabular-nums;padding:0;-moz-appearance:textfield;appearance:textfield}
+.bigIn input::-webkit-inner-spin-button,.bigIn input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.bigIn span{color:var(--ink2)}
+input[type=range]{width:100%;accent-color:var(--teal);min-height:32px}
+.scale{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+@media(max-width:420px){.scale span:nth-child(even){display:none}}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:640px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.sub{display:flex;flex-direction:column;gap:10px}
+.subh{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.val{font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inl{display:flex;gap:10px;align-items:center}
+.ib{width:44px;height:44px;padding:0;display:inline-grid;place-items:center;flex:none}
+.ib.on{color:var(--rose);border-color:var(--rose)}
+.dim{opacity:.4;pointer-events:none}
+.subt{color:var(--ink2);font-size:14px;margin:4px 0 0}
+.tag2{font-size:13px;font-weight:650;border-radius:999px;padding:4px 10px;border:1px solid var(--line2);color:var(--mute)}
+.tag2.live{color:var(--amber);border-color:var(--amber)}
+.ctrls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
+@media(max-width:640px){.ctrls{grid-template-columns:minmax(0,1fr)}}
+select,textarea,input[type=text]{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--el);padding:8px 12px;font-size:16px}
+.inl select{flex:1;width:auto}.tog{white-space:nowrap;flex:none}.tog[aria-pressed=true]{background:var(--teal);color:var(--pillInk);border-color:var(--teal);font-weight:650}
+.eegGrid{display:grid;grid-template-columns:132px minmax(0,1fr);gap:10px;height:312px}
+@media(max-width:480px){.eegGrid{grid-template-columns:96px minmax(0,1fr)}}
+.lanes{display:grid;grid-template-rows:repeat(6,1fr)}
+.ln{display:flex;flex-direction:column;justify-content:center;gap:3px;font-size:13px;padding-right:2px}
+.ln div{display:flex;justify-content:space-between;gap:6px}
+.ln b{font-weight:650}.ln span{color:var(--ink2);font-variant-numeric:tabular-nums}
+.ln i{display:block;height:5px;border-radius:9px;background:var(--line);overflow:hidden}.ln u{display:block;height:100%;border-radius:9px;transition:width .3s}
+.ln.dom b{text-decoration:underline;text-underline-offset:3px}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:16px;color:var(--mute);font-size:14px}
+.empty[hidden]{display:none}
+.log{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px;font-size:14px}
+.log li{display:flex;gap:10px;color:var(--ink2)}.log time{color:var(--mute);font-variant-numeric:tabular-nums;flex:none}
+.note{font-size:13px;color:var(--mute);margin:12px 0 0}
+.libh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:8px 0 12px}
+.libh span{font-size:13px;color:var(--mute)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.chips button{font-size:14px}.chips span{opacity:.65;font-variant-numeric:tabular-nums}
+.cat{margin-bottom:24px}.cat h3{font-size:17px;margin-bottom:10px}.cat h3 span{font-size:13px;color:var(--mute);font-weight:400}
+.pg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:720px){.pg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1024px){.pg{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.pc.on{border-color:var(--warm);box-shadow:0 0 0 1px var(--warm) inset}
+.em{position:relative;height:76px;border-radius:12px;background:var(--el);display:grid;place-items:center}
+.tagS{position:absolute;top:6px;left:6px;font-size:13px;font-weight:650;padding:0 7px;border-radius:99px;background:var(--card);color:var(--ink2);border:1px solid var(--line)}
+.pc h3{font-size:15px;overflow-wrap:anywhere}
+.fq{font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.pc p{margin:0;font-size:13px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:auto;padding-top:4px}.acts .pbtn{margin-left:auto}
+@media(max-width:400px){.pc{padding:10px}.acts{gap:4px}}
+.empty2{border:1px dashed var(--line2);border-radius:16px;padding:28px 18px;text-align:center;color:var(--ink2)}
+details{margin-top:8px}summary{cursor:pointer;font-weight:650;min-height:44px;display:flex;align-items:center}
+.ioa{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.ioa label{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;min-height:44px;padding:0 14px;background:var(--card);cursor:pointer}
+.ioa input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+textarea{min-height:110px;font:13px/1.4 ui-monospace,Menlo,monospace}
+.foot{border-top:1px solid var(--line);margin-top:28px;padding-top:16px}
+.mini{position:fixed;top:0;left:0;right:0;z-index:50;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);transform:translateY(-110%);transition:transform .25s}
+.mini.show{transform:none}
+.miniIn{max-width:1120px;margin:0 auto;padding:8px max(4vw,14px);display:flex;align-items:center;gap:8px}
+.mTxt{flex:1}.mTxt b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mTxt span{display:block;font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}.dot.on{background:var(--teal);box-shadow:0 0 10px var(--teal)}
+.mini .ib{font-size:20px}
+.modal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}
+.modal[hidden]{display:none}
+.panel{width:100%;max-width:440px;background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:20px}
+.snap{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 14px}.snap span{font-size:13px;border:1px solid var(--line);border-radius:99px;padding:2px 9px;color:var(--ink2)}
+.fld{margin-bottom:12px}.fld label{display:block;font-size:14px;color:var(--ink2);margin-bottom:5px}
+.err{color:var(--rose);font-size:13px;min-height:18px;margin-top:4px}
+.mact{display:flex;justify-content:flex-end;gap:8px}
+.toast{position:fixed;left:50%;bottom:18px;z-index:90;transform:translate(-50%,160%);background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 8px 8px 16px;display:flex;gap:10px;align-items:center;max-width:92vw;min-height:44px;transition:transform .25s}
+.toast.show{transform:translate(-50%,0)}
+.toast button{background:transparent;color:var(--bg);border-color:var(--bg)}
+@media(prefers-reduced-motion:reduce){.pbtn.on::after{animation:none}.toast,.mini,.ln u{transition:none}}
 </style>
 </head>
 <body>
+<div class="mini" id="mini" aria-hidden="true" inert>
+  <div class="miniIn">
+    <span class="dot" id="mDot"></span>
+    <div class="mTxt"><b id="mName">Deep Meditation</b><span id="mMeta"></span></div>
+    <button class="ib" id="mDown" aria-label="Lower beat">−</button>
+    <button class="ib" id="mUp" aria-label="Raise beat">+</button>
+    <button class="pbtn sm" id="mPlay" aria-label="Play"></button>
+  </div>
+</div>
+
 <div class="wrap">
-  <h1>Binaural Lab</h1>
-  <p class="sub">Two tones, one per ear. Your brain hears the difference as a slow pulse. Tune it, name it, keep it.</p>
-  <div class="warn">🎧 Headphones on, volume low. On speakers the effect disappears.</div>
+  <header class="top">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12c2.5-6 5.5-6 8 0s5.5 6 8 0c1.5-3.5 3-3.5 4 0" stroke="var(--teal)" stroke-width="1.8" stroke-linecap="round"/><path d="M2 12c3 4.5 6 4.5 9 0s6-4.5 9 0" stroke="var(--vio)" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <div><b>Binaural Lab</b><span>Offline stereo frequency lab · v2</span></div>
+    </div>
+    <span class="hp">🎧 Headphones on, volume low</span>
+  </header>
 
-  <div class="top">
-    <div class="card">
-      <div class="fig"><canvas id="scope" aria-label="Left and right waves and the beat envelope"></canvas></div>
-      <div class="readout">
-        <span class="big" id="bigBeat">4.0</span><span class="unit">Hz beat</span>
-        <span class="band" id="band" data-verify="pending">Theta</span>
-      </div>
-      <div class="ears">
-        <span>Left <b class="lc" id="lf">198.0 Hz</b></span>
-        <span>Right <b class="rc" id="rf">202.0 Hz</b></span>
-        <span id="bandNote" data-verify="pending"></span>
-      </div>
+  <section class="card" id="studio" aria-label="Generator">
+    <div class="shead">
+      <div class="sname"><h1 id="pName">Deep Meditation</h1><span class="badge" id="badge">Theta · 4–8 Hz</span></div>
+      <button class="solid" id="openSave">Save preset</button>
+    </div>
+    <div class="fig scope"><canvas id="beatCv" aria-label="Left and right ear waves and the beat over one second"></canvas></div>
+    <div class="ears">
+      <span><i class="sw" style="background:var(--teal)"></i>Left <b id="lf"></b></span>
+      <span><i class="sw" style="background:var(--warm)"></i>Beat <b id="bf"></b></span>
+      <span><i class="sw" style="background:var(--vio)"></i>Right <b id="rf"></b></span>
+      <span id="bandUse" data-verify="pending"></span>
     </div>
 
-    <div class="card">
-      <div class="row">
-        <span class="lab">Beat frequency (Hz)</span>
+    <div class="deck">
+      <button class="pbtn" id="play" aria-label="Play"></button>
+      <div class="box">
+        <div class="rowh">
+          <span class="lab">Beat frequency · step</span>
+          <div class="seg" id="stepSeg" role="group" aria-label="Step size">
+            <button data-s="0.1">0.1</button><button data-s="0.5">0.5</button><button data-s="1">1</button><button data-s="5">5</button>
+          </div>
+        </div>
         <div class="step">
-          <button id="minus" aria-label="Decrease beat">−</button>
-          <input id="beat" type="number" inputmode="decimal" min="0.5" max="45" step="0.1" value="4" aria-label="Beat frequency in hertz">
-          <button id="plus" aria-label="Increase beat">+</button>
+          <button id="minus" aria-label="Lower beat">−</button>
+          <label class="bigIn"><input id="beat" type="number" inputmode="decimal" min="0.5" max="50" step="0.01" aria-label="Beat frequency in hertz"><span>Hz</span></label>
+          <button id="plus" aria-label="Raise beat">+</button>
         </div>
-        <div class="seg" id="stepSeg" role="group" aria-label="Step size">
-          <button data-s="0.1" aria-pressed="false">± 0.1</button>
-          <button data-s="0.5" aria-pressed="true">± 0.5</button>
-          <button data-s="1" aria-pressed="false">± 1</button>
-        </div>
+        <input type="range" id="beatR" min="0.5" max="50" step="0.01" aria-label="Beat frequency slider">
+        <div class="scale"><span>Delta</span><span>Theta 4</span><span>Alpha 8</span><span>Beta 13</span><span>Gamma 30+</span></div>
       </div>
-      <div class="row">
-        <label for="carrier">Carrier tone <span class="val" id="carrierV">200 Hz</span></label>
-        <input id="carrier" type="range" min="80" max="500" step="1" value="200">
-      </div>
-      <div class="row">
-        <label for="vol">Volume <span class="val" id="volV">30%</span></label>
-        <input id="vol" type="range" min="0" max="100" step="1" value="30">
-      </div>
-      <div class="row">
-        <label for="mins">Session timer</label>
-        <select id="mins">
-          <option value="0">Off — play until stopped</option>
-          <option value="5">5 min</option><option value="10">10 min</option>
-          <option value="15">15 min</option><option value="20" selected>20 min</option>
-          <option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option>
-        </select>
-      </div>
-      <button class="play" id="play">▶ Play</button>
-      <div class="timer" id="timer"></div>
     </div>
-  </div>
 
-  <div class="save">
-    <input id="pName" type="text" maxlength="40" placeholder="Name this setting, e.g. Morning theta" aria-label="Preset name">
-    <select id="pCat" aria-label="Category"></select>
-    <button id="saveBtn">Save to library</button>
-  </div>
+    <div class="grid2">
+      <div class="box sub">
+        <div class="subh"><span class="lab">Carrier tone</span><span class="val" id="cVal"></span></div>
+        <div class="inl"><button class="ib" id="cMinus" aria-label="Lower carrier by 5 Hz">−</button><input type="range" id="carrierR" min="80" max="500" step="1" aria-label="Carrier frequency"><button class="ib" id="cPlus" aria-label="Raise carrier by 5 Hz">+</button></div>
+      </div>
+      <div class="box sub">
+        <div class="subh"><span class="lab">Volume</span><span class="val" id="vVal"></span></div>
+        <div class="inl"><button class="ib" id="mute" aria-label="Mute"></button><input type="range" id="volR" min="0" max="100" step="1" aria-label="Volume"></div>
+      </div>
+      <div class="box sub">
+        <div class="subh"><span class="lab">Noise layer</span><span class="val" id="nVal"></span></div>
+        <div class="seg" id="noiseSeg" role="group" aria-label="Noise type"><button data-n="off">Off</button><button data-n="pink">Pink</button><button data-n="brown">Brown</button></div>
+        <div class="inl" id="mixRow"><span class="lab">Mix</span><input type="range" id="mixR" min="0" max="100" step="1" aria-label="Noise mix"></div>
+      </div>
+      <div class="box sub">
+        <div class="subh"><span class="lab">Session timer</span><span class="val" id="tLeft"></span></div>
+        <div class="seg" id="timeSeg" role="group" aria-label="Session length"><button data-m="0">∞</button><button data-m="10">10m</button><button data-m="15">15m</button><button data-m="20">20m</button><button data-m="30">30m</button><button data-m="60">60m</button></div>
+      </div>
+    </div>
+  </section>
 
-  <h2 style="margin-top:30px">Your library</h2>
-  <div class="chips" id="chips"></div>
-  <div class="lib" id="lib"></div>
-  <p class="note" id="sampleNote">The starter presets are samples to get you going — overwrite or delete them freely.</p>
+  <section class="card" aria-label="Brain view">
+    <div class="shead">
+      <div><h2>Brain view</h2><p class="subt">Band layers from a headband, and a generator that steers toward the band you choose.</p></div>
+      <span class="tag2" id="simTag">Off</span>
+    </div>
+    <div class="ctrls">
+      <div class="sub">
+        <span class="lab">Signal source</span>
+        <div class="seg" id="srcSeg" role="group" aria-label="Signal source">
+          <button data-src="off">Off</button><button data-src="sim">Simulated</button>
+          <button data-src="muse" disabled title="Needs a Muse headband, Chrome and a hosted page">Muse · next</button>
+        </div>
+      </div>
+      <div class="sub">
+        <span class="lab">Steer the beat toward</span>
+        <div class="inl"><select id="target" aria-label="Target band"></select><button class="tog" id="steer" aria-pressed="false">Steering off</button></div>
+      </div>
+    </div>
+    <div class="eegGrid">
+      <div class="lanes" id="lanes"></div>
+      <div class="fig"><canvas id="eegCv" aria-label="Five brainwave band layers and their raw sum"></canvas><div class="empty" id="eegEmpty">Choose “Simulated” to see the layered waves.</div></div>
+    </div>
+    <ol class="log" id="log" aria-live="polite"></ol>
+    <p class="note" data-verify="pending">Simulated means invented: these waves do not come from your brain. The simulation assumes the beat pulls activity toward its own band over about a minute — that is the claim a real headband would test, not a fact [contested]. A Muse reads four sensors on the forehead and behind the ears; blinks and jaw tension swamp them, which is why the log flags blink artifacts and steering skips them.</p>
+  </section>
+
+  <main aria-label="Frequency library">
+    <div class="libh"><h2>Frequency library</h2><span id="libCount"></span></div>
+    <div class="chips" id="chips" role="group" aria-label="Filter by category"></div>
+    <div id="lib"></div>
+  </main>
 
   <details>
-    <summary>Move your library between devices</summary>
-    <p class="note" style="margin-top:4px">Copy the JSON on one device, paste it on another and press Merge.</p>
-    <textarea id="io" aria-label="Library JSON"></textarea>
-    <div class="ioacts">
-      <button id="copyBtn">Copy library</button>
-      <button id="mergeBtn">Merge pasted</button>
+    <summary>Back up or move your library</summary>
+    <div class="ioa">
+      <button id="dlBtn">Download .json</button>
+      <button id="copyBtn">Copy JSON</button>
+      <label>Import file<input type="file" id="fileIn" accept="application/json,.json"></label>
     </div>
+    <textarea id="io" aria-label="Library JSON" placeholder="Paste a library here, then press Merge. Gemini “Binaural Studio” backups work too."></textarea>
+    <div class="ioa"><button id="mergeBtn">Merge pasted</button></div>
   </details>
 
-  <p class="note" data-verify="pending">Band labels (delta &lt;4, theta 4–8, alpha 8–13, beta 13–30, gamma 30+) are common conventions. Research on binaural beats changing brain state is mixed [contested] — treat this as an experiment and notice what works for you. Not for use while driving. If you have epilepsy or a seizure history, check with a doctor first.</p>
+  <footer class="foot">
+    <p class="note" data-verify="pending">Band labels (delta under 4, theta 4–8, alpha 8–13, beta 13–30, gamma 30+ Hz) are conventions. Research on binaural beats changing brain state is mixed [contested]; treat every preset as an experiment and notice what works for you. Keep the volume low, don't use it while driving, and if you have epilepsy or a seizure history, check with a doctor first. All sound is made on your device; saved presets stay in this browser.</p>
+  </footer>
+</div>
+
+<div class="modal" id="saveModal" hidden role="dialog" aria-modal="true" aria-labelledby="saveTitle">
+  <form class="panel" id="saveForm" novalidate>
+    <h2 id="saveTitle">Save to library</h2>
+    <div class="snap" id="snap"></div>
+    <div class="fld"><label for="sName">Name</label><input type="text" id="sName" maxlength="48" placeholder="e.g. Morning 4 Hz stillness"><div class="err" id="sErr"></div></div>
+    <div class="fld"><label for="sCat">Category</label><select id="sCat"></select></div>
+    <div class="fld"><label for="sNote">Note (optional)</label><textarea id="sNote" maxlength="140" style="min-height:64px;font:inherit;font-size:16px" placeholder="When or how you use it"></textarea></div>
+    <div class="mact"><button type="button" id="cancelSave">Cancel</button><button type="submit" class="solid">Save</button></div>
+  </form>
 </div>
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="undoBtn" hidden>Undo</button></div>
 
 <script>
 {
 const $=id=>document.getElementById(id);
-const CATS=['Meditation','Focus','Narrow focus','Relax','Sleep','Energize','Custom'];
-const KEY='binaural.library.v1';
-const r1=x=>Math.round(x*10)/10;           // one-decimal rounding, avoids 4.1000000001
-const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const num=(v,d)=>{const n=Number(v);return v!==null&&v!==''&&v!==undefined&&isFinite(n)?n:d};
+const r2=x=>Math.round(x*100)/100, clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SAMPLES=[
- {name:'Theta drift',cat:'Meditation',beat:4,carrier:200,vol:30,mins:20},
- {name:'Deep theta',cat:'Meditation',beat:6,carrier:180,vol:30,mins:30},
- {name:'Alpha calm',cat:'Relax',beat:10,carrier:220,vol:30,mins:15},
- {name:'SMR steady',cat:'Focus',beat:14,carrier:240,vol:25,mins:45},
- {name:'Beta lock',cat:'Narrow focus',beat:18,carrier:250,vol:25,mins:30},
- {name:'Gamma 40',cat:'Energize',beat:40,carrier:300,vol:20,mins:10},
- {name:'Delta rest',cat:'Sleep',beat:2,carrier:150,vol:20,mins:30}
-];
-const S={beat:4,carrier:200,vol:30,mins:20,step:.5,playing:false,filter:'All',cur:null};
-let lib=[];
-const load=()=>{try{const v=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(v))return v}catch(e){}return null};
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(lib))}catch(e){}};
-lib=load()||SAMPLES.map((p,i)=>({...p,id:'s'+i,sample:true}));
+const fmt=b=>{const v=r2(b);return Math.abs(v*10-Math.round(v*10))>1e-6?v.toFixed(2):v.toFixed(1)};
+const BANDS=[
+ {n:'Delta',lo:.5,hi:4,mid:2.5,f:[1.4,2.3,3.3],c:'--blue',use:'deep sleep range',lbl:'0.5–4 Hz'},
+ {n:'Theta',lo:4,hi:8,mid:6,f:[4.6,5.9,7.2],c:'--teal',use:'meditative, drowsy range',lbl:'4–8 Hz'},
+ {n:'Alpha',lo:8,hi:13,mid:10,f:[8.6,10.1,11.8],c:'--mint',use:'relaxed, calm-alert range',lbl:'8–13 Hz'},
+ {n:'Beta',lo:13,hi:30,mid:18,f:[14.5,19,25],c:'--amber',use:'active thinking range',lbl:'13–30 Hz'},
+ {n:'Gamma',lo:30,hi:50,mid:40,f:[33,39,45],c:'--vio',use:'high-arousal range',lbl:'30+ Hz'}];
+const bandIx=b=>b<4?0:b<8?1:b<13?2:b<30?3:4;
+const CATS=['Meditation','Focus','Narrow Focus','Relax','Sleep','Energize','Reduce Overthinking','Detachment','Custom'];
+const CAT_C={Meditation:'--teal',Focus:'--amber','Narrow Focus':'--amber',Relax:'--mint',Sleep:'--blue',Energize:'--vio','Reduce Overthinking':'--teal',Detachment:'--warm',Custom:'--warm'};
+const SVG=b=>`<svg viewBox="0 0 48 48" width="50" height="50" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
+const EMB={
+ Meditation:SVG('<path d="M24 10c4 7 4 16 0 24-4-8-4-17 0-24z"/><path d="M24 34c-8-3-13-10-13-17 6 2 10 8 13 17zM24 34c8-3 13-10 13-17-6 2-10 8-13 17z"/><path d="M12 38h24" fill="none"/>'),
+ Focus:SVG('<circle cx="24" cy="26" r="7"/><path d="M24 9v6M14 13l4 5M34 13l-4 5M9 22l5 2M39 22l-5 2" fill="none"/>'),
+ 'Narrow Focus':SVG('<circle cx="24" cy="24" r="15" fill="none"/><circle cx="24" cy="24" r="8"/><path d="M24 5v7M24 36v7M5 24h7M36 24h7" fill="none"/>'),
+ Relax:SVG('<path d="M8 27c4-8 9-8 12-3 3-8 10-8 13 0 3-3 6-1 7 3-4 5-28 5-32 0z"/><path d="M12 35h24" fill="none"/>'),
+ Sleep:SVG('<path d="M31 34A13 13 0 0 1 19 11a13 13 0 1 0 18 18 13 13 0 0 1-6 5z"/><circle cx="35" cy="13" r="1.6"/>'),
+ Energize:SVG('<path d="M24 7l3.5 13L40 24l-12.5 3.5L24 41l-3.5-13.5L8 24l12.5-4z"/>'),
+ 'Reduce Overthinking':SVG('<ellipse cx="24" cy="32" rx="16" ry="6" fill="none"/><ellipse cx="24" cy="32" rx="8" ry="3" fill="none"/><path d="M24 9s5 6 5 10a5 5 0 0 1-10 0c0-4 5-10 5-10z"/>'),
+ Detachment:SVG('<path d="M34 14a14 14 0 1 0 4 10" fill="none"/><circle cx="38" cy="12" r="3"/>'),
+ Custom:SVG('<rect x="13" y="13" width="22" height="22" rx="6" transform="rotate(45 24 24)"/><path d="M14 24h5l3-6 4 12 3-6h5" fill="none"/>')};
+const PLAY='<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 4.5l12 7.5-12 7.5z"/></svg>';
+const PAUSE='<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>';
+const HEART=f=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="${f?'currentColor':'none'}" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 0 0 0-7.8z"/></svg>`;
+const TRASH='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2"/></svg>';
+const VOL=m=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4z"/>${m?'<path d="M23 9l-6 6M17 9l6 6"/>':'<path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>'}</svg>`;
 
-const bandOf=b=>b<4?['Delta','deep sleep range']:b<8?['Theta','meditative, drowsy range']:b<13?['Alpha','relaxed, calm-alert range']:b<30?['Beta','active thinking range']:['Gamma','high-arousal range'];
+const CURATED=[
+ ['Deep Meditation','Meditation',4,200,'A steady theta pulse often used for sitting practice.'],
+ ['Grounding Theta','Meditation',6,180,'Slower settling for breathwork and reflection.'],
+ ['Schumann Clearing','Meditation',7.83,210,'7.83 Hz, the Earth’s Schumann resonance — a popular, unproven choice.'],
+ ['Mental Boost','Focus',20,220,'Beta tempo some use for meetings and active work.'],
+ ['Flow State','Focus',12,200,'Upper alpha, for calm, absorbed work.'],
+ ['Creativity','Focus',7,190,'Low theta, used for loose, associative thinking.'],
+ ['Laser Lock','Narrow Focus',15,240,'SMR-range beta for steady, single-task attention.'],
+ ['Gamma Peak','Narrow Focus',40,250,'40 Hz gamma, studied for attention; results are mixed.'],
+ ['Deep Relaxation','Relax',9,180,'Low alpha for easing out of tension.'],
+ ['Calm Unwind','Relax',10,174,'Mid alpha for evening wind-down.'],
+ ['Deep Sleep','Sleep',2,140,'Slow delta pulse for lying down in the dark.'],
+ ['Pre-Sleep Drift','Sleep',3,150,'Use before bed while the mind settles.'],
+ ['Sharp Alertness','Energize',24,240,'Brisk beta for an afternoon slump.'],
+ ['Pure Gamma','Energize',40,260,'Crisp, high-tempo tone; keep it short.'],
+ ['Quiet Mind','Reduce Overthinking',4.5,170,'Slow theta for a busy, looping mind.'],
+ ['Soft Reset','Reduce Overthinking',8,185,'Alpha–theta edge for stepping out of a loop.'],
+ ['Letting Go','Detachment',5,165,'Theta for loosening grip on heavy thoughts.'],
+ ['Witness State','Detachment',4,160,'Slow and neutral, for watching thoughts pass.']
+].map(([name,cat,beat,carrier,desc],i)=>({id:'c'+(i+1),name,cat,beat,carrier,desc}));
+
+const S={beat:4,carrier:200,vol:40,muted:false,noise:'off',mix:25,mins:20,step:.5,playing:false,cur:'c1',curName:'Deep Meditation',filter:'All',target:1};
+let custom=[],favs=new Set(),beatT=0,endAt=0,tmr=0;
+const SK='binaural.settings.v2',LK='binaural.library.v2';
+
+function normP(q){
+  if(!q||typeof q.name!=='string'||!q.name.trim())return null;
+  const rawCat=String(q.cat||q.category||'Custom').toLowerCase();
+  const beat=num(q.beat??q.beatHz,NaN);if(!isFinite(beat))return null;
+  const nz=q.noise??q.noiseType;
+  return{name:q.name.trim().slice(0,48),cat:CATS.find(c=>c.toLowerCase()===rawCat)||'Custom',beat:r2(clamp(beat,.5,50)),
+    carrier:Math.round(clamp(num(q.carrier??q.carrierHz,200),80,500)),vol:Math.round(clamp(num(q.vol??q.volume,40),0,100)),
+    noise:['off','pink','brown'].includes(nz)?nz:'off',mix:Math.round(clamp(num(q.mix??q.noiseMix,25),0,100)),
+    mins:Math.round(clamp(num(q.mins,0),0,60)),desc:typeof q.desc==='string'?q.desc.slice(0,140):''};
+}
+function loadAll(){
+  try{const s=JSON.parse(localStorage.getItem(SK));if(s&&typeof s==='object'){
+    S.beat=r2(clamp(num(s.beat,4),.5,50));S.carrier=Math.round(clamp(num(s.carrier,200),80,500));S.vol=Math.round(clamp(num(s.vol,40),0,100));
+    S.muted=!!s.muted;S.noise=['off','pink','brown'].includes(s.noise)?s.noise:'off';S.mix=Math.round(clamp(num(s.mix,25),0,100));
+    S.mins=[0,10,15,20,30,60].includes(s.mins)?s.mins:20;S.step=[.1,.5,1,5].includes(s.step)?s.step:.5;S.target=clamp(Math.round(num(s.target,1)),0,4);
+    S.cur=null;S.curName='Last session'}}catch(e){}
+  try{const l=JSON.parse(localStorage.getItem(LK));
+    if(l&&Array.isArray(l.custom)){custom=l.custom.map(q=>{const p=normP(q);return p&&typeof q.id==='string'?{...p,id:q.id,custom:true}:null}).filter(Boolean);favs=new Set(Array.isArray(l.favs)?l.favs.filter(x=>typeof x==='string'):[])}
+    else{const v1=JSON.parse(localStorage.getItem('binaural.library.v1'));
+      if(Array.isArray(v1))custom=v1.filter(q=>q&&!q.sample).map((q,i)=>{const p=normP(q);return p?{...p,id:'m'+i,custom:true}:null}).filter(Boolean)}}catch(e){}
+}
+const persistLib=()=>{try{localStorage.setItem(LK,JSON.stringify({custom,favs:[...favs]}))}catch(e){toast('Storage is full or blocked — not saved')}};
+const saveSettings=()=>{try{localStorage.setItem(SK,JSON.stringify({beat:S.beat,carrier:S.carrier,vol:S.vol,muted:S.muted,noise:S.noise,mix:S.mix,mins:S.mins,step:S.step,target:S.target}))}catch(e){}};
+const allP=()=>[...custom,...CURATED];
 
 /* ---------- audio ---------- */
-let ctx,oL,oR,master,endAt=0,tick;
-function freqs(){return[S.carrier-S.beat/2,S.carrier+S.beat/2]}
-function gainOf(){return (S.vol/100)*0.5}  // ceiling 0.5 of full scale
+let ctx=null,N=null,pinkB=null,brownB=null;
+function mkNoise(kind){
+  const sr=ctx.sampleRate,len=sr*6,xf=Math.floor(sr*.3),buf=ctx.createBuffer(2,len,sr);
+  for(let ch=0;ch<2;ch++){
+    const raw=new Float32Array(len+xf);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,last=0,peak=1e-6;
+    for(let i=0;i<raw.length;i++){const w=Math.random()*2-1;let v;
+      if(kind==='pink'){b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;v=b0+b1+b2+b3+b4+b5+b6+w*.5362;b6=w*.115926}
+      else{last=(last+.02*w)/1.02;v=last}
+      raw[i]=v;if(Math.abs(v)>peak)peak=Math.abs(v)}
+    const out=buf.getChannelData(ch),k=.5/peak;
+    for(let i=0;i<len;i++)out[i]=(i<xf?raw[i]*(i/xf)+raw[len+i]*(1-i/xf):raw[i])*k;  // crossfaded loop seam
+  }
+  return buf;
+}
+function ensure(){
+  if(!ctx){const A=window.AudioContext||window.webkitAudioContext;if(!A)throw new Error('Web Audio is not supported in this browser');ctx=new A();pinkB=mkNoise('pink');brownB=mkNoise('brown')}
+  if(ctx.state==='suspended')ctx.resume();
+}
+const freqs=()=>[S.carrier-S.beat/2,S.carrier+S.beat/2];
+const vGain=()=>S.muted||S.vol<=0?0:Math.pow(S.vol/100,1.5)*.4;
+const nGain=()=>S.noise==='off'?0:(S.mix/100)*.35;
+function kill(n,fade){
+  const t=ctx.currentTime,f=Math.max(.03,fade);
+  n.m.gain.cancelScheduledValues(t);n.m.gain.setValueAtTime(n.m.gain.value,t);n.m.gain.linearRampToValueAtTime(0,t+f);
+  setTimeout(()=>{for(const x of [n.oL,n.oR,n.src])if(x)try{x.stop()}catch(e){}try{n.m.disconnect()}catch(e){}},f*1000+80);
+}
+function setNoiseSrc(){
+  if(!N)return;
+  if(N.src){try{N.src.stop()}catch(e){}N.src.disconnect();N.src=null}
+  if(S.noise==='off')return;
+  const s=ctx.createBufferSource();s.buffer=S.noise==='pink'?pinkB:brownB;s.loop=true;s.connect(N.ng);s.start();N.src=s;
+}
 function start(){
-  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){toast('Audio is not available in this browser');return}
-  ctx.resume&&ctx.resume();
-  const [fl,fr]=freqs();
-  master=ctx.createGain();master.gain.value=0;
-  const merger=ctx.createChannelMerger(2);
-  oL=ctx.createOscillator();oR=ctx.createOscillator();
+  try{ensure()}catch(e){toast(e.message);return}
+  if(N){kill(N,0);N=null}                                   // always tear down before a restart
+  const t=ctx.currentTime,m=ctx.createGain(),mg=ctx.createChannelMerger(2),oL=ctx.createOscillator(),oR=ctx.createOscillator(),ng=ctx.createGain(),[fl,fr]=freqs();
+  m.gain.setValueAtTime(0,t);m.connect(ctx.destination);
   oL.type=oR.type='sine';oL.frequency.value=fl;oR.frequency.value=fr;
-  oL.connect(merger,0,0);oR.connect(merger,0,1);merger.connect(master);master.connect(ctx.destination);
+  oL.connect(mg,0,0);oR.connect(mg,0,1);mg.connect(m);
+  ng.gain.value=nGain();ng.connect(m);
   oL.start();oR.start();
-  master.gain.setTargetAtTime(gainOf(),ctx.currentTime,0.4);   // gentle fade in
-  S.playing=true;endAt=S.mins>0?Date.now()+S.mins*60000:0;
-  clearInterval(tick);tick=setInterval(timerTick,500);timerTick();
-  uiPlay();loop();
+  N={m,oL,oR,ng,src:null};setNoiseSrc();
+  m.gain.setTargetAtTime(vGain(),t,.25);
+  S.playing=true;endAt=S.mins>0?Date.now()+S.mins*6e4:0;
+  clearInterval(tmr);tmr=setInterval(timerTick,500);
+  sync();kick();
 }
-function stop(){
-  if(!S.playing)return;S.playing=false;clearInterval(tick);
-  const g=master,a=oL,b=oR;
-  g.gain.setTargetAtTime(0,ctx.currentTime,0.3);                // fade out
-  setTimeout(()=>{try{a.stop();b.stop();g.disconnect()}catch(e){}},1600);
-  $('timer').textContent='';uiPlay();draw();
+function stop(fade=.3){
+  if(N){kill(N,fade);N=null}
+  S.playing=false;clearInterval(tmr);endAt=0;sync();
 }
-function liveUpdate(){
-  if(!S.playing)return;const [fl,fr]=freqs(),t=ctx.currentTime;
-  oL.frequency.setTargetAtTime(fl,t,0.05);oR.frequency.setTargetAtTime(fr,t,0.05);
-  master.gain.setTargetAtTime(gainOf(),t,0.08);
+function live(){
+  if(!N)return;const t=ctx.currentTime,[fl,fr]=freqs();
+  N.oL.frequency.setTargetAtTime(fl,t,.03);N.oR.frequency.setTargetAtTime(fr,t,.03);
+  N.m.gain.setTargetAtTime(vGain(),t,.05);N.ng.gain.setTargetAtTime(nGain(),t,.05);
 }
 function timerTick(){
-  if(!endAt){$('timer').textContent='Playing · no timer';return}
-  const left=Math.max(0,endAt-Date.now()),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);
-  $('timer').textContent=`${m}:${String(s).padStart(2,'0')} left · fades out at the end`;
-  if(left<=0)stop();
+  const el=$('tLeft');
+  if(!S.playing||!endAt){el.textContent=S.mins?`${S.mins} min`:'∞ continuous';return}
+  const left=Math.max(0,endAt-Date.now()),m=Math.floor(left/6e4),s=Math.floor(left%6e4/1e3);
+  el.textContent=`${m}:${String(s).padStart(2,'0')} left`;
+  if(left<=0){stop(3);toast('Session complete — faded out gently')}
 }
 
-/* ---------- UI ---------- */
-function setBeat(v){S.beat=r1(clamp(Number(v)||0.5,0.5,45));S.cur=null;render();liveUpdate()}
-function render(){
-  $('beat').value=S.beat.toFixed(1);$('bigBeat').textContent=S.beat.toFixed(1);
-  const [fl,fr]=freqs();$('lf').textContent=fl.toFixed(1)+' Hz';$('rf').textContent=fr.toFixed(1)+' Hz';
-  const [b,n]=bandOf(S.beat);$('band').textContent=b;$('bandNote').textContent='· '+n;
-  $('carrier').value=S.carrier;$('carrierV').textContent=S.carrier+' Hz';
-  $('vol').value=S.vol;$('volV').textContent=S.vol+'%';$('mins').value=String(S.mins);
-  renderLib();if(!S.playing)draw();
+/* ---------- state changes ---------- */
+function setBeat(v,by){S.beat=r2(clamp(num(v,S.beat),.5,50));S.cur=null;S.curName=by==='steer'?'Steered session':'Custom frequency';live();sync()}
+function setCarrier(v){S.carrier=Math.round(clamp(num(v,S.carrier),80,500));S.cur=null;S.curName='Custom frequency';live();sync()}
+function applyP(p,play){
+  S.beat=p.beat;S.carrier=p.carrier;
+  if(p.custom){S.vol=p.vol;S.muted=false;S.noise=p.noise;S.mix=p.mix;S.mins=p.mins}
+  S.cur=p.id;S.curName=p.name;
+  if(S.playing){setNoiseSrc();live();endAt=S.mins?Date.now()+S.mins*6e4:0;sync()}
+  else if(play)start();else sync();
 }
-function uiPlay(){const p=$('play');p.textContent=S.playing?'■ Stop':'▶ Play';p.classList.toggle('on',S.playing)}
 
-function renderChips(){
-  const present=['All',...CATS.filter(c=>lib.some(p=>p.cat===c))];
-  if(!present.includes(S.filter))S.filter='All';
-  $('chips').innerHTML=present.map(c=>`<button data-c="${esc(c)}" aria-pressed="${c===S.filter}">${esc(c)}${c==='All'?'':' · '+lib.filter(p=>p.cat===c).length}</button>`).join('');
+/* ---------- UI sync ---------- */
+const press=(box,attr,val)=>{for(const b of $(box).children)b.setAttribute('aria-pressed',String(b.dataset[attr]===String(val)))};
+function sync(){
+  const B=BANDS[bandIx(S.beat)],[fl,fr]=freqs();
+  $('pName').textContent=S.curName;
+  const bd=$('badge');bd.textContent=`${B.n} · ${B.lbl}`;bd.style.setProperty('--bc',`var(${B.c})`);
+  if(document.activeElement!==$('beat'))$('beat').value=fmt(S.beat);
+  $('beatR').value=S.beat;
+  $('lf').textContent=fl.toFixed(2)+' Hz';$('rf').textContent=fr.toFixed(2)+' Hz';$('bf').textContent=fmt(S.beat)+' Hz';
+  $('bandUse').textContent='· '+B.use;
+  press('stepSeg','s',S.step);
+  $('cVal').textContent=S.carrier+' Hz';$('carrierR').value=S.carrier;
+  $('volR').value=S.vol;$('vVal').textContent=S.muted?'Muted':S.vol+'%';
+  const mu=S.muted||S.vol===0;$('mute').innerHTML=VOL(mu);$('mute').classList.toggle('on',mu);$('mute').setAttribute('aria-label',S.muted?'Unmute':'Mute');
+  press('noiseSeg','n',S.noise);$('mixR').value=S.mix;$('mixRow').classList.toggle('dim',S.noise==='off');
+  $('nVal').textContent=S.noise==='off'?'Off':`${S.noise==='pink'?'Pink':'Brown'} · ${S.mix}%`;
+  press('timeSeg','m',S.mins);
+  for(const id of ['play','mPlay']){const b=$(id);b.innerHTML=S.playing?PAUSE:PLAY;b.classList.toggle('on',S.playing&&id==='play');b.setAttribute('aria-label',S.playing?'Pause':'Play')}
+  $('mName').textContent=S.curName;$('mMeta').textContent=`${fmt(S.beat)} Hz · ${B.n} · ${S.carrier} Hz carrier`;$('mDot').classList.toggle('on',S.playing);
+  timerTick();markCards();saveSettings();
+  if(reduce||!raf)drawBeat(beatT);
+}
+
+/* ---------- library ---------- */
+function card(p){
+  const B=BANDS[bandIx(p.beat)],f=favs.has(p.id),on=p.id===S.cur,pl=on&&S.playing;
+  const nz=p.custom&&p.noise!=='off'?` · ${p.noise==='pink'?'Pink':'Brown'} noise`:'';
+  return `<article class="pc${on?' on':''}" data-id="${esc(p.id)}" data-name="${esc(p.name)}">
+    <div class="em" style="color:var(${CAT_C[p.cat]||'--warm'})">${p.custom?'<span class="tagS">Saved</span>':''}${EMB[p.cat]||EMB.Custom}</div>
+    <h3>${esc(p.name)}</h3>
+    <div class="fq">${fmt(p.beat)} Hz · ${B.n} · ${p.carrier} Hz${nz}</div>
+    <p>${esc(p.desc||`Your ${fmt(p.beat)} Hz preset.`)}</p>
+    <div class="acts">
+      <button class="ib${f?' on':''}" data-fav aria-pressed="${f}" aria-label="Favourite ${esc(p.name)}">${HEART(f)}</button>
+      ${p.custom?`<button class="ib" data-del aria-label="Delete ${esc(p.name)}">${TRASH}</button>`:''}
+      <button class="pbtn sm" data-play aria-label="${pl?'Pause':'Play'} ${esc(p.name)}">${pl?PAUSE:PLAY}</button>
+    </div></article>`;
 }
 function renderLib(){
-  renderChips();
-  const list=lib.filter(p=>S.filter==='All'||p.cat===S.filter)
-    .sort((a,b)=>CATS.indexOf(a.cat)-CATS.indexOf(b.cat)||a.beat-b.beat);
-  $('lib').innerHTML=list.length?list.map(p=>`<div class="item${p.id===S.cur?' cur':''}">
-    <span class="cat">${esc(p.cat)} · ${esc(bandOf(p.beat)[0])}</span>
-    <span class="nm">${esc(p.name)}</span>
-    <span class="meta">${Number(p.beat).toFixed(1)} Hz beat · ${Number(p.carrier)} Hz carrier · ${p.mins>0?Number(p.mins)+' min':'no timer'}</span>
-    <div class="acts"><button class="go" data-play="${esc(p.id)}">▶ Play</button><button data-load="${esc(p.id)}">Load</button><button data-del="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">✕</button></div>
-  </div>`).join(''):`<div class="empty">Nothing saved here yet. Tune a beat above, name it, and press Save.</div>`;
-  $('sampleNote').hidden=!lib.some(p=>p.sample);
+  const all=allP(),fc=all.filter(p=>favs.has(p.id)).length;
+  const chips=['All','Saved','Favorites',...CATS.filter(c=>all.some(p=>p.cat===c))];
+  if(!chips.includes(S.filter))S.filter='All';
+  $('chips').innerHTML=chips.map(c=>{const n=c==='All'?all.length:c==='Saved'?custom.length:c==='Favorites'?fc:all.filter(p=>p.cat===c).length;
+    return `<button data-c="${esc(c)}" aria-pressed="${c===S.filter}">${esc(c)} <span>${n}</span></button>`}).join('');
+  const vis=S.filter==='All'?all:S.filter==='Saved'?custom:S.filter==='Favorites'?all.filter(p=>favs.has(p.id)):all.filter(p=>p.cat===S.filter);
+  $('libCount').textContent=`${vis.length} preset${vis.length===1?'':'s'}`;
+  if(!vis.length){
+    $('lib').innerHTML=`<div class="empty2">${S.filter==='Saved'?'Nothing saved yet. Tune a beat above, then <button class="solid" data-save>Save this frequency</button>':S.filter==='Favorites'?'Tap the heart on any card to pin it here.':'No presets here yet.'}</div>`;return;
+  }
+  const groups=S.filter==='All'?CATS.map(c=>[c,vis.filter(p=>p.cat===c)]).filter(g=>g[1].length):[[S.filter,vis]];
+  $('lib').innerHTML=groups.map(([t,items])=>`<section class="cat"><h3>${esc(t)} <span>${items.length}</span></h3><div class="pg">${items.map(card).join('')}</div></section>`).join('');
 }
-function applyPreset(p){
-  Object.assign(S,{beat:r1(+p.beat),carrier:+p.carrier,vol:+p.vol,mins:+p.mins,cur:p.id});
-  $('pName').value=p.name;$('pCat').value=p.cat;render();liveUpdate();
-}
-
-let toastT,undoFn=null;
-function toast(msg,undo){
-  $('toastMsg').textContent=msg;undoFn=undo||null;$('undoBtn').hidden=!undo;
-  $('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),undo?5000:2200);
+function markCards(){
+  for(const a of $('lib').querySelectorAll('.pc')){
+    const on=a.dataset.id===S.cur,pl=on&&S.playing,b=a.querySelector('[data-play]');
+    a.classList.toggle('on',on);b.innerHTML=pl?PAUSE:PLAY;b.setAttribute('aria-label',(pl?'Pause ':'Play ')+a.dataset.name);
+  }
 }
 
-/* ---------- scope drawing ---------- */
-const cv=$('scope');let raf=0,t0=performance.now(),frozen=0;
-const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim()||'#888';
-function draw(now){
-  const W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
-  const dpr=window.devicePixelRatio||1;if(cv.width!==W*dpr){cv.width=W*dpr;cv.height=H*dpr}
-  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
-  const t=S.playing?(now-t0)/1000:frozen;if(S.playing)frozen=t;
-  const cL=css('--l'),cR=css('--r'),mute=css('--mute'),line=css('--line');
-  const lanes=[H*.17,H*.40,H*.76],amp=H*.09,cyc=6;
-  g.font='12px system-ui';g.fillStyle=mute;
-  g.fillText('left ear',8,14);g.fillText('right ear',8,H*.40-amp-6);g.fillText('what you hear: the beat, over 1 second',8,H*.58);
-  const wave=(y,col,ph)=>{g.beginPath();for(let x=0;x<=W;x+=2){const v=Math.sin(2*Math.PI*cyc*x/W+ph);x?g.lineTo(x,y-v*amp):g.moveTo(x,y-v*amp)}g.strokeStyle=col;g.lineWidth=2.2;g.stroke()};
-  const base=-2*Math.PI*1.2*t;                      // slow visual travel
-  wave(lanes[0],cL,base);
-  wave(lanes[1],cR,base+2*Math.PI*S.beat*t);        // R slips ahead of L by `beat` cycles per second
-  // envelope |cos(pi*beat*x)| across a 1 s window
-  const y0=H*.94,eh=H*.30;
-  g.strokeStyle=line;g.lineWidth=1;g.beginPath();g.moveTo(0,y0);g.lineTo(W,y0);g.stroke();
-  const grad=g.createLinearGradient(0,0,W,0);grad.addColorStop(0,cL);grad.addColorStop(1,cR);
-  g.beginPath();g.moveTo(0,y0);
-  const n=Math.max(W,S.beat*40);
-  for(let i=0;i<=n;i++){const x=i/n,e=Math.abs(Math.cos(Math.PI*S.beat*(x-t)));g.lineTo(x*W,y0-e*eh)}
-  g.lineTo(W,y0);g.closePath();g.globalAlpha=.35;g.fillStyle=grad;g.fill();g.globalAlpha=1;g.strokeStyle=grad;g.lineWidth=1.5;g.stroke();
-  g.fillStyle=mute;g.fillText('0 s',4,y0-4);g.fillText('1 s',W-22,y0-4);
-  // pulse dot at the real beat rate
-  const p=Math.abs(Math.cos(Math.PI*S.beat*t));
-  g.beginPath();g.arc(W-24,22,6+p*8,0,7);g.fillStyle=cL;g.globalAlpha=.25+p*.6;g.fill();g.globalAlpha=1;
+/* ---------- save dialog ---------- */
+function openSave(){
+  const B=BANDS[bandIx(S.beat)],cp=custom.find(p=>p.id===S.cur),any=allP().find(p=>p.id===S.cur);
+  $('snap').innerHTML=[`${fmt(S.beat)} Hz · ${B.n}`,`Carrier ${S.carrier} Hz`,`Volume ${S.vol}%`,S.noise==='off'?'No noise':`${S.noise==='pink'?'Pink':'Brown'} ${S.mix}%`,S.mins?`${S.mins} min`:'No timer'].map(t=>`<span>${esc(t)}</span>`).join('');
+  $('sName').value=cp?cp.name:'';$('sCat').value=any?any.cat:'Meditation';$('sNote').value=cp?cp.desc:'';$('sErr').textContent='';
+  $('saveModal').hidden=false;setTimeout(()=>$('sName').focus(),30);
 }
+const closeSave=()=>{$('saveModal').hidden=true;$('openSave').focus()};
+
+/* ---------- toast ---------- */
+let tt=0,undoFn=null;
+function toast(m,u){$('toastMsg').textContent=m;undoFn=u||null;$('undoBtn').hidden=!u;$('toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('show'),u?5000:2600)}
+
+/* ---------- colours for canvas (resolve light-dark through a probe) ---------- */
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const C={};
+function refreshC(){for(const k of ['--teal','--vio','--warm','--ink2','--mute','--line','--blue','--mint','--amber']){probe.style.color=`var(${k})`;C[k]=getComputedStyle(probe).color}}
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function loop(){cancelAnimationFrame(raf);const f=n=>{draw(n);if(S.playing&&!reduce)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f)}
-const ro=new ResizeObserver(()=>draw(performance.now()));ro.observe(cv);
+
+function prep(c){
+  const W=c.clientWidth,H=c.clientHeight;if(!W||!H)return null;
+  const d=Math.min(2,window.devicePixelRatio||1),w=Math.round(W*d),h=Math.round(H*d);
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);return [g,W,H];
+}
+function drawBeat(t){
+  const r=prep($('beatCv'));if(!r)return;const [g,W,H]=r;
+  const amp=Math.min(14,H*.07),yL=H*.19,yR=H*.43,y0=H*.94,eh=H*.33,cyc=W<520?4:6;
+  g.font='13px system-ui,sans-serif';g.fillStyle=C['--mute'];
+  g.fillText('Left ear',8,yL-amp-6);g.fillText('Right ear',8,yR-amp-6);g.fillText('Beat you hear, over 1 second',8,y0-eh-8);
+  const wave=(y,col,ph)=>{g.beginPath();for(let x=0;x<=W;x+=2){const v=Math.sin(2*Math.PI*cyc*x/W+ph);x?g.lineTo(x,y-v*amp):g.moveTo(x,y-v*amp)}g.strokeStyle=col;g.lineWidth=2;g.stroke()};
+  const base=-2*Math.PI*1.2*t;
+  wave(yL,C['--teal'],base);
+  wave(yR,C['--vio'],base+2*Math.PI*S.beat*t);              // right ear slips ahead by `beat` cycles each second
+  g.strokeStyle=C['--line'];g.lineWidth=1;g.beginPath();g.moveTo(0,y0);g.lineTo(W,y0);g.stroke();
+  g.beginPath();g.moveTo(0,y0);
+  const n=Math.max(W,S.beat*60);
+  for(let i=0;i<=n;i++){const x=i/n,e=Math.abs(Math.cos(Math.PI*S.beat*(x-t)));g.lineTo(x*W,y0-e*eh)}
+  g.lineTo(W,y0);g.closePath();
+  const gr=g.createLinearGradient(0,0,W,0);gr.addColorStop(0,C['--teal']);gr.addColorStop(1,C['--vio']);
+  g.globalAlpha=.28;g.fillStyle=gr;g.fill();g.globalAlpha=1;g.strokeStyle=C['--warm'];g.lineWidth=1.5;g.stroke();
+}
+
+/* ---------- simulated EEG ---------- */
+const BASE=[.13,.14,.24,.37,.12];
+const E={src:'off',q:BASE.slice(),p:BASE.slice(),ent:0,art:0,blinkT:-9,acc:0,steer:false,t:0,last:0,lastBlinkLog:-99,log:[]};
+let et=0;
+const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)*.8;
+const norm=a=>{const s=a.reduce((x,y)=>x+y,0);return a.map(x=>x/s)};
+const dom=()=>E.p.indexOf(Math.max(...E.p));
+const mmss=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+function addLog(m){E.log.unshift({t:E.t,m});E.log=E.log.slice(0,6);$('log').innerHTML=E.log.map(x=>`<li><time>${mmss(x.t)}</time><span>${esc(x.m)}</span></li>`).join('')}
+function renderLanes(){
+  const on=E.src!=='off',d=dom();
+  $('lanes').innerHTML=BANDS.map((b,i)=>`<div class="ln${on&&i===d?' dom':''}"><div><b>${b.n}</b><span>${on?Math.round(E.p[i]*100)+'%':'–'}</span></div><i><u style="width:${on?(E.p[i]*100).toFixed(1):0}%;background:var(${b.c})"></u></i></div>`).join('')
+    +`<div class="ln"><div><b>Raw</b><span>sum</span></div></div>`;
+}
+function eegTick(){
+  const now=performance.now()/1000,dt=Math.min(1,E.last?now-E.last:.25);E.last=now;E.t+=dt;
+  E.ent=S.playing?E.ent+(1-E.ent)*dt/45:E.ent-E.ent*dt/25;     // assumed pull toward the beat's band
+  const bi=bandIx(S.beat),tg=BASE.slice();
+  tg[bi]+=.42*E.ent;if(bi>0)tg[bi-1]+=.08*E.ent;if(bi<4)tg[bi+1]+=.08*E.ent;
+  const tn=norm(tg);
+  E.q=norm(E.q.map((x,i)=>Math.max(.02,x+(tn[i]-x)*dt/6+gauss()*.012)));
+  if(Math.random()<.012*dt/.25){E.blinkT=now;E.art=1.5;
+    if(E.t-E.lastBlinkLog>20){E.lastBlinkLog=E.t;addLog('Blink artifact — delta reading inflated for a moment; steering ignores it.')}}
+  E.art=Math.max(0,E.art-dt);
+  const p=E.q.slice();if(E.art>0)p[0]+=.18;E.p=norm(p);
+  E.acc+=dt;if(E.acc>=10){E.acc=0;steerStep()}
+  renderLanes();if(reduce)drawEEG(now);
+}
+function steerStep(){
+  if(!E.steer||!S.playing)return;
+  if(E.art>0){addLog('Check skipped — blink artifact in the window.');return}
+  const ti=S.target,T=BANDS[ti],d=dom(),pct=Math.round(E.p[d]*100);
+  if(d===ti){addLog(`${T.n} leads (${pct}%). Holding at ${fmt(S.beat)} Hz.`);return}
+  if(S.beat>=T.lo&&S.beat<T.hi){addLog(`Beat is in ${T.n}; ${BANDS[d].n} still leads (${pct}%). Holding.`);return}
+  const dir=T.mid>S.beat?1:-1,stp=Math.max(.5,r2(Math.abs(T.mid-S.beat)*.15));
+  let nb=r2(S.beat+dir*stp);nb=dir>0?Math.min(nb,T.mid):Math.max(nb,T.mid);
+  addLog(`${BANDS[d].n} leads (${pct}%). Beat ${fmt(S.beat)} → ${fmt(nb)} Hz, toward ${T.n}.`);
+  setBeat(nb,'steer');
+}
+function drawEEG(t){
+  const r=prep($('eegCv'));if(!r||E.src==='off')return;const [g,W,H]=r;
+  const lh=H/6,raw=new Float32Array(W+1);
+  g.strokeStyle=C['--line'];g.lineWidth=1;
+  for(let i=1;i<6;i++){g.beginPath();g.moveTo(0,lh*i);g.lineTo(W,lh*i);g.stroke()}
+  BANDS.forEach((b,i)=>{
+    const y=lh*(i+.5),a=Math.min(lh*.44,Math.sqrt(E.p[i])*lh*.62);
+    g.beginPath();
+    for(let x=0;x<=W;x++){
+      const tau=t-1+x/W;
+      const v=(Math.sin(2*Math.PI*b.f[0]*tau+i)+.7*Math.sin(2*Math.PI*b.f[1]*tau+2*i)+.5*Math.sin(2*Math.PI*b.f[2]*tau+3*i))/2.2*(.75+.25*Math.sin(2*Math.PI*.35*tau+i));
+      raw[x]+=v*a;const yy=y-v*a;x?g.lineTo(x,yy):g.moveTo(x,yy);
+    }
+    g.strokeStyle=C[b.c];g.lineWidth=1.4;g.stroke();
+  });
+  const y=lh*5.5;g.beginPath();
+  for(let x=0;x<=W;x++){const tau=t-1+x/W,bump=t-E.blinkT<1.2?lh*.9*Math.exp(-(((tau-E.blinkT)/.09)**2)):0;
+    const yy=clamp(y-raw[x]*.5-bump,lh*4.6,H-2);x?g.lineTo(x,yy):g.moveTo(x,yy)}
+  g.strokeStyle=C['--ink2'];g.lineWidth=1.3;g.stroke();
+}
+function setSrc(s){
+  E.src=s;press('srcSeg','src',s);clearInterval(et);
+  const on=s==='sim';$('eegEmpty').hidden=on;$('simTag').textContent=on?'Simulated':'Off';$('simTag').classList.toggle('live',on);
+  if(on){E.last=0;E.t=0;E.acc=0;E.log=[];addLog('Simulated signal started. Nothing here comes from your brain.');et=setInterval(eegTick,250);kick()}
+  else{const r=prep($('eegCv'));E.log=[];$('log').innerHTML=''}
+  renderLanes();
+}
+
+/* ---------- animation loop ---------- */
+let raf=0,lastN=0;
+function kick(){
+  if(raf||reduce)return;
+  const f=n=>{const dt=lastN?Math.min(.05,(n-lastN)/1000):0;lastN=n;if(S.playing)beatT+=dt;
+    drawBeat(beatT);if(E.src==='sim')drawEEG(n/1000);
+    if(S.playing||E.src==='sim')raf=requestAnimationFrame(f);else{raf=0;lastN=0}};
+  raf=requestAnimationFrame(f);
+}
 
 /* ---------- events ---------- */
-$('pCat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
-$('minus').onclick=()=>setBeat(S.beat-S.step);
-$('plus').onclick=()=>setBeat(S.beat+S.step);
+$('play').onclick=$('mPlay').onclick=()=>S.playing?stop():start();
+$('minus').onclick=$('mDown').onclick=()=>setBeat(S.beat-S.step);
+$('plus').onclick=$('mUp').onclick=()=>setBeat(S.beat+S.step);
 $('beat').onchange=e=>setBeat(e.target.value);
-$('stepSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.step=+b.dataset.s;
-  for(const x of $('stepSeg').children)x.setAttribute('aria-pressed',x===b)};
-$('carrier').oninput=e=>{S.carrier=+e.target.value;S.cur=null;render();liveUpdate()};
-$('vol').oninput=e=>{S.vol=+e.target.value;$('volV').textContent=S.vol+'%';liveUpdate()};
-$('mins').onchange=e=>{S.mins=+e.target.value;if(S.playing){endAt=S.mins>0?Date.now()+S.mins*60000:0;timerTick()}};
-$('play').onclick=()=>S.playing?stop():start();
-$('saveBtn').onclick=()=>{
-  const name=$('pName').value.trim(),cat=$('pCat').value;
-  if(!name){$('pName').focus();toast('Give it a name first');return}
-  const ex=lib.find(p=>p.name.toLowerCase()===name.toLowerCase()&&p.cat===cat);
-  const data={name,cat,beat:S.beat,carrier:S.carrier,vol:S.vol,mins:S.mins};
-  if(ex){Object.assign(ex,data);delete ex.sample;S.cur=ex.id;toast(`Updated “${name}”`)}
-  else{const id='p'+Date.now().toString(36);lib.push({...data,id});S.cur=id;toast(`Saved “${name}” to ${cat}`)}
-  S.filter=cat;persist();renderLib();
+$('beat').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+$('beat').onblur=()=>sync();
+$('beatR').oninput=e=>setBeat(e.target.value);
+$('stepSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.step=+b.dataset.s;sync()}};
+$('cMinus').onclick=()=>setCarrier(S.carrier-5);$('cPlus').onclick=()=>setCarrier(S.carrier+5);
+$('carrierR').oninput=e=>setCarrier(e.target.value);
+$('volR').oninput=e=>{S.vol=+e.target.value;if(S.vol>0)S.muted=false;live();sync()};
+$('mute').onclick=()=>{S.muted=!S.muted;live();sync()};
+$('noiseSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.noise=b.dataset.n;setNoiseSrc();live();sync()};
+$('mixR').oninput=e=>{S.mix=+e.target.value;live();sync()};
+$('timeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.mins=+b.dataset.m;if(S.playing)endAt=S.mins?Date.now()+S.mins*6e4:0;sync()};
+$('srcSeg').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled)setSrc(b.dataset.src)};
+$('target').onchange=e=>{S.target=+e.target.value;saveSettings();if(E.src!=='off')addLog(`Target set to ${BANDS[S.target].n}.`)};
+$('steer').onclick=()=>{
+  if(!E.steer&&E.src==='off'){toast('Turn on a signal source first');return}
+  E.steer=!E.steer;E.acc=0;$('steer').setAttribute('aria-pressed',String(E.steer));$('steer').textContent=E.steer?'Steering on':'Steering off';
+  if(E.steer)addLog(S.playing?`Steering toward ${BANDS[S.target].n}; checks every 10 s.`:'Steering is armed — it acts while the sound plays.');
 };
-$('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.filter=b.dataset.c;renderLib()};
+$('chips').onclick=e=>{const b=e.target.closest('button');if(b){S.filter=b.dataset.c;renderLib()}};
 $('lib').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
-  const id=b.dataset.play||b.dataset.load||b.dataset.del,p=lib.find(x=>x.id===id);if(!p)return;
-  if(b.dataset.del){const i=lib.indexOf(p);lib.splice(i,1);persist();renderLib();
-    toast(`Deleted “${p.name}”`,()=>{lib.splice(i,0,p);persist();renderLib()});return}
-  applyPreset(p);
-  if(b.dataset.play&&!S.playing)start();
+  if('save' in b.dataset){openSave();return}
+  const a=b.closest('.pc'),p=a&&allP().find(x=>x.id===a.dataset.id);if(!p)return;
+  if('play' in b.dataset){S.cur===p.id&&S.playing?stop():applyP(p,true)}
+  else if('fav' in b.dataset){favs.has(p.id)?favs.delete(p.id):favs.add(p.id);persistLib();renderLib()}
+  else if('del' in b.dataset){
+    const i=custom.indexOf(p);custom.splice(i,1);const wasFav=favs.delete(p.id);persistLib();renderLib();
+    toast(`Deleted “${p.name}”`,()=>{custom.splice(i,0,p);if(wasFav)favs.add(p.id);persistLib();renderLib()});
+  }
+};
+$('openSave').onclick=openSave;$('cancelSave').onclick=closeSave;
+$('saveModal').onclick=e=>{if(e.target===$('saveModal'))closeSave()};
+$('saveForm').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('sName').value.trim().slice(0,48);
+  if(!name){$('sErr').textContent='Give it a name first.';$('sName').focus();return}
+  const cat=$('sCat').value,note=$('sNote').value.trim().slice(0,140);
+  const data={name,cat,beat:S.beat,carrier:S.carrier,vol:S.vol,noise:S.noise,mix:S.mix,mins:S.mins,desc:note||`Your ${fmt(S.beat)} Hz preset on a ${S.carrier} Hz carrier.`};
+  const ex=custom.find(p=>p.name.toLowerCase()===name.toLowerCase()&&p.cat===cat);
+  if(ex){Object.assign(ex,data);S.cur=ex.id;toast(`Updated “${name}”`)}
+  else{const id='u'+Date.now().toString(36);custom.unshift({...data,id,custom:true});S.cur=id;toast(`Saved “${name}” to ${cat}`)}
+  S.curName=name;S.filter=cat;persistLib();$('saveModal').hidden=true;renderLib();sync();
 };
 $('undoBtn').onclick=()=>{if(undoFn)undoFn();undoFn=null;$('toast').classList.remove('show')};
-$('copyBtn').onclick=async()=>{const txt=JSON.stringify(lib.map(({sample,...p})=>p),null,1);$('io').value=txt;
-  try{await navigator.clipboard.writeText(txt);toast('Library copied')}catch(e){$('io').select();toast('Text selected — copy it manually')}};
-$('mergeBtn').onclick=()=>{
-  let arr;try{arr=JSON.parse($('io').value)}catch(e){toast('That is not valid library JSON');return}
-  if(!Array.isArray(arr)){toast('Expected a list of presets');return}
-  let n=0;for(const q of arr){
-    if(!q||typeof q.name!=='string')continue;
-    const p={name:q.name.slice(0,40),cat:CATS.includes(q.cat)?q.cat:'Custom',beat:r1(clamp(+q.beat||4,.5,45)),
-      carrier:clamp(Math.round(+q.carrier||200),80,500),vol:clamp(Math.round(+q.vol||30),0,100),mins:clamp(Math.round(+q.mins||0),0,60)};
-    const ex=lib.find(x=>x.name.toLowerCase()===p.name.toLowerCase()&&x.cat===p.cat);
-    if(ex)Object.assign(ex,p);else lib.push({...p,id:'p'+Date.now().toString(36)+n});n++}
-  persist();renderLib();toast(`Merged ${n} preset${n===1?'':'s'}`);
+const payload=()=>JSON.stringify({app:'Binaural Lab',version:2,custom:custom.map(({custom:_c,...p})=>p),favorites:[...favs]},null,1);
+$('dlBtn').onclick=()=>{
+  try{const u=URL.createObjectURL(new Blob([payload()],{type:'application/json'})),a=document.createElement('a');
+    a.href=u;a.download=`binaural-library-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),1500);toast('Download started — if nothing arrives, use Copy JSON')}
+  catch(e){toast('Downloads are blocked here — use Copy JSON')}
 };
+$('copyBtn').onclick=async()=>{const t=payload();$('io').value=t;try{await navigator.clipboard.writeText(t);toast('Library copied')}catch(e){$('io').select();toast('Selected — copy it manually')}};
+function merge(txt){
+  let d;try{d=JSON.parse(txt)}catch(e){toast('That isn’t valid JSON');return}
+  const arr=Array.isArray(d)?d:d&&Array.isArray(d.custom)?d.custom:d&&Array.isArray(d.customPresets)?d.customPresets:null;
+  if(!arr){toast('No presets found in that JSON');return}
+  let n=0;
+  for(const q of arr){const p=normP(q);if(!p)continue;
+    const ex=custom.find(x=>x.name.toLowerCase()===p.name.toLowerCase()&&x.cat===p.cat);
+    if(ex)Object.assign(ex,p);else custom.push({...p,id:'u'+Date.now().toString(36)+n,custom:true});n++}
+  if(d&&Array.isArray(d.favorites))for(const f of d.favorites)if(allP().some(p=>p.id===f))favs.add(f);
+  persistLib();renderLib();toast(`Merged ${n} preset${n===1?'':'s'}`);
+}
+$('mergeBtn').onclick=()=>merge($('io').value);
+$('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(merge).finally(()=>{e.target.value=''})};
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('saveModal').hidden)closeSave();
+  else if(e.code==='Space'&&$('saveModal').hidden&&!e.target.closest('input,textarea,select,button,summary,label')){e.preventDefault();S.playing?stop():start()}
+});
 document.addEventListener('visibilitychange',()=>{if(S.playing&&ctx&&ctx.state==='suspended')ctx.resume()});
-render();
+
+/* ---------- init ---------- */
+loadAll();
+$('sCat').innerHTML=CATS.map(c=>`<option>${esc(c)}</option>`).join('');
+$('target').innerHTML=BANDS.map((b,i)=>`<option value="${i}">${b.n} · ${b.lbl}</option>`).join('');
+$('target').value=String(S.target);
+refreshC();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{refreshC();sync()});
+const themeObs=new MutationObserver(()=>{refreshC();sync()});themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+renderLib();sync();setSrc('off');
+const ro=new ResizeObserver(()=>{drawBeat(beatT);if(E.src==='sim')drawEEG(performance.now()/1000)});
+ro.observe($('beatCv'));ro.observe($('eegCv'));
+if('IntersectionObserver' in window){
+  const vis=new IntersectionObserver(([en])=>{const show=!en.isIntersecting,m=$('mini');m.classList.toggle('show',show);m.setAttribute('aria-hidden',String(!show));m.inert=!show},{threshold:.05});
+  vis.observe($('studio'));
+}
 }
 </script>
 </body>
